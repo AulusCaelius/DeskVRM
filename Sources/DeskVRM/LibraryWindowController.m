@@ -56,6 +56,8 @@
 @property (nonatomic, strong) LibraryDropWebView *webView;
 @property (nonatomic, strong) AssetSchemeHandler *schemeHandler;
 @property (nonatomic, assign) BOOL isWebReady;
+@property (nonatomic, copy) NSString *dropMotionTargetChar;
+@property (nonatomic, copy) NSString *dropMotionKind;
 @end
 
 @implementation LibraryWindowController
@@ -73,6 +75,8 @@
                                                   defer:NO];
 
         _schemeHandler = [[AssetSchemeHandler alloc] init];
+        _dropMotionTargetChar = @"cmmn";
+        _dropMotionKind = @"motion";
         WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
         [cfg setURLSchemeHandler:_schemeHandler forURLScheme:kDeskVRMScheme];
         [cfg.userContentController addScriptMessageHandler:self name:@"libraryBridge"];
@@ -131,7 +135,9 @@
     self.webView.onDroppedFiles = ^(NSArray<NSURL *> *urls) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
-        [strongSelf.delegate libraryDidRequestImportFiles:urls];
+        [strongSelf.delegate libraryDidRequestImportFiles:urls
+                                               motionKind:(strongSelf.dropMotionKind ?: @"motion")
+                                               targetChar:(strongSelf.dropMotionTargetChar ?: @"cmmn")];
     };
 
     [effectView addSubview:self.webView];
@@ -214,12 +220,14 @@
     __weak typeof(self) weakSelf = self;
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result == NSModalResponseOK && panel.URLs.count > 0) {
-            [weakSelf.delegate libraryDidRequestImportFiles:panel.URLs];
+            [weakSelf.delegate libraryDidRequestImportFiles:panel.URLs
+                                                 motionKind:(weakSelf.dropMotionKind ?: @"motion")
+                                                 targetChar:(weakSelf.dropMotionTargetChar ?: @"cmmn")];
         }
     }];
 }
 
-- (void)openImportMotionPanelWithKind:(NSString *)kind {
+- (void)openImportMotionPanelWithKind:(NSString *)kind targetChar:(NSString *)targetChar {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.canChooseFiles = YES;
     panel.canChooseDirectories = NO;
@@ -233,10 +241,11 @@
         panel.allowedContentTypes = types;
     }
 
+    NSString *normTarget = (targetChar.length > 0) ? targetChar : @"cmmn";
     __weak typeof(self) weakSelf = self;
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result == NSModalResponseOK && panel.URLs.count > 0) {
-            [weakSelf.delegate libraryDidRequestImportMotionFiles:panel.URLs kind:kind];
+            [weakSelf.delegate libraryDidRequestImportMotionFiles:panel.URLs kind:kind targetChar:normTarget];
         }
     }];
 }
@@ -339,11 +348,17 @@
         if ([charCode isKindOfClass:[NSString class]] && [outfitId isKindOfClass:[NSString class]]) {
             [self.delegate libraryDidSelectCharacter:charCode outfit:outfitId];
         }
+    } else if ([type isEqualToString:@"setDropContext"]) {
+        NSString *tc = [body[@"targetChar"] isKindOfClass:[NSString class]] ? body[@"targetChar"] : @"cmmn";
+        NSString *mk = [body[@"motionKind"] isKindOfClass:[NSString class]] ? body[@"motionKind"] : @"motion";
+        self.dropMotionTargetChar = tc.length > 0 ? tc : @"cmmn";
+        self.dropMotionKind = [mk isEqualToString:@"idle"] ? @"idle" : @"motion";
     } else if ([type isEqualToString:@"importDialog"]) {
         [self openImportPanel];
     } else if ([type isEqualToString:@"importMotionDialog"]) {
         NSString *kind = [body[@"kind"] isKindOfClass:[NSString class]] ? body[@"kind"] : @"motion";
-        [self openImportMotionPanelWithKind:kind];
+        NSString *targetChar = [body[@"targetChar"] isKindOfClass:[NSString class]] ? body[@"targetChar"] : @"cmmn";
+        [self openImportMotionPanelWithKind:kind targetChar:targetChar];
     } else if ([type isEqualToString:@"previewMotion"]) {
         [self.delegate libraryDidRequestPreviewMotion:body];
     } else if ([type isEqualToString:@"renameChar"]) {

@@ -9,7 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, readonly) NSURL *libraryRootURL;
 
 - (nullable NSDictionary *)importFileAtURL:(NSURL *)fileURL error:(NSError *_Nullable *_Nullable)error;
-- (nullable NSDictionary *)importMotionFileAtURL:(NSURL *)fileURL kind:(NSString *)kind error:(NSError *_Nullable *_Nullable)error;
+- (nullable NSDictionary *)importMotionFileAtURL:(NSURL *)fileURL kind:(NSString *)kind targetChar:(nullable NSString *)targetChar error:(NSError *_Nullable *_Nullable)error;
 
 - (BOOL)renameCharacter:(NSString *)charCode toName:(NSString *)newName;
 - (BOOL)removeOrHideCharacter:(NSString *)charCode;

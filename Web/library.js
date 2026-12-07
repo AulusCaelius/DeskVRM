@@ -13,6 +13,11 @@ const state = {
   charQuery: '',
 
   activeTab: 'models', // 'models' | 'motions'
+  charSubTab: 'outfits', // 'outfits' | 'motions'
+  charMotionKind: 'motion', // 'motion' | 'idle'
+  charMotionQuery: '',
+  charBatchMode: false,
+  charSelectedBundles: new Set(),
   motionKind: 'motion', // 'motion' | 'idle'
   motionMood: 'all',
   motionQuery: '',
@@ -40,6 +45,17 @@ const el = {
   charActions: document.getElementById('charActions'),
   groupChips: document.getElementById('groupChips'),
   outfitGrid: document.getElementById('outfitGrid'),
+  charSubTabs: document.getElementById('charSubTabs'),
+  subTabOutfits: document.getElementById('subTabOutfits'),
+  subTabCharMotions: document.getElementById('subTabCharMotions'),
+  charOutfitsView: document.getElementById('charOutfitsView'),
+  charMotionsView: document.getElementById('charMotionsView'),
+  charTabKindMotion: document.getElementById('charTabKindMotion'),
+  charTabKindIdle: document.getElementById('charTabKindIdle'),
+  charMotionSearch: document.getElementById('charMotionSearch'),
+  btnCharBatchMode: document.getElementById('btnCharBatchMode'),
+  btnCharDeleteBatch: document.getElementById('btnCharDeleteBatch'),
+  charMotionGrid: document.getElementById('charMotionGrid'),
   tabKindMotion: document.getElementById('tabKindMotion'),
   tabKindIdle: document.getElementById('tabKindIdle'),
   motionSearch: document.getElementById('motionSearch'),
@@ -60,6 +76,8 @@ function applyStaticLocale() {
   el.tabMotions.textContent = t.tabMotions;
   el.charSearch.placeholder = t.searchPlaceholder;
   el.motionSearch.placeholder = t.motionSearchPlaceholder;
+  if (el.charMotionSearch) el.charMotionSearch.placeholder = t.motionSearchPlaceholder;
+  if (el.subTabOutfits) el.subTabOutfits.textContent = t.subTabOutfits;
   el.footerHint.textContent = `${t.footerHint} · ${t.importHint}`;
   if (el.emptyTitle) el.emptyTitle.textContent = t.emptyTitle;
   if (el.emptyDesc) el.emptyDesc.textContent = t.emptyDesc;
@@ -69,8 +87,24 @@ function applyStaticLocale() {
 
 function updateImportButtonLabel() {
   if (!el.btnImport) return;
-  el.btnImport.textContent = state.activeTab === 'motions' ? t.importMotionBtn : t.importBtn;
+  if (state.activeTab === 'motions') {
+    el.btnImport.textContent = t.importMotionBtn;
+  } else if (state.activeTab === 'models' && state.charSubTab === 'motions' && state.viewingCharCode) {
+    el.btnImport.textContent = t.importCharMotionBtn;
+  } else {
+    el.btnImport.textContent = t.importBtn;
+  }
   el.btnImport.title = t.importHint;
+}
+
+function syncDropContext() {
+  if (state.activeTab === 'motions') {
+    postToNative({ type: 'setDropContext', targetChar: 'cmmn', motionKind: state.motionKind });
+  } else if (state.charSubTab === 'motions' && state.viewingCharCode) {
+    postToNative({ type: 'setDropContext', targetChar: state.viewingCharCode, motionKind: state.charMotionKind });
+  } else {
+    postToNative({ type: 'setDropContext', targetChar: state.viewingCharCode || 'cmmn', motionKind: 'motion' });
+  }
 }
 
 function postToNative(payload) {
@@ -189,6 +223,122 @@ function renderCharList() {
   }
 }
 
+function renderCharMotionsPane() {
+  if (!state.catalog || !el.charMotionGrid) return;
+  const charCode = state.viewingCharCode;
+  const allMots = (state.catalog.motions || []).filter((m) => m.target_char === charCode);
+  const allIdles = (state.catalog.idle_loops || []).filter((m) => m.target_char === charCode);
+  const totalExcl = allMots.length + allIdles.length;
+  if (el.subTabCharMotions) {
+    el.subTabCharMotions.textContent = t.subTabCharMotions(totalExcl);
+  }
+  if (el.charTabKindMotion) {
+    el.charTabKindMotion.textContent = t.kindMotion(allMots.length);
+    el.charTabKindMotion.classList.toggle('active', state.charMotionKind === 'motion');
+  }
+  if (el.charTabKindIdle) {
+    el.charTabKindIdle.textContent = t.kindIdle(allIdles.length);
+    el.charTabKindIdle.classList.toggle('active', state.charMotionKind === 'idle');
+  }
+  if (el.btnCharBatchMode) {
+    el.btnCharBatchMode.textContent = state.charBatchMode ? t.batchCancel : t.batchSelect;
+  }
+  if (el.btnCharDeleteBatch) {
+    el.btnCharDeleteBatch.classList.toggle('hidden', !state.charBatchMode || state.charSelectedBundles.size === 0);
+    el.btnCharDeleteBatch.textContent = t.batchDelete(state.charSelectedBundles.size);
+  }
+
+  const sourceList = state.charMotionKind === 'idle' ? allIdles : allMots;
+  const q = state.charMotionQuery.trim().toLowerCase();
+  const filtered = sourceList.filter((m) => {
+    if (!q) return true;
+    const hay = `${m.label_zh || ''} ${m.short_name || ''} ${m.bundle || ''} ${m.verb || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  el.charMotionGrid.innerHTML = '';
+  if (!filtered.length) {
+    el.charMotionGrid.innerHTML = `<div class="empty-tip">${t.emptyCharMotions}</div>`;
+    return;
+  }
+
+  for (const m of filtered) {
+    const label = m.label_zh || m.short_name || m.bundle;
+    const isSel = state.charBatchMode && state.charSelectedBundles.has(m.bundle);
+    const card = document.createElement('div');
+    card.className = `motion-card${isSel ? ' selected' : ''}`;
+    card.title = m.bundle;
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'outfit-name';
+    nameEl.textContent = label;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'outfit-meta';
+    const moodTag = document.createElement('span');
+    moodTag.className = 'tag';
+    moodTag.textContent = t.moodLabels[m.mood] || m.mood || 'friendly';
+    metaEl.appendChild(moodTag);
+
+    if (typeof m.duration === 'number' && m.duration > 0) {
+      const durTag = document.createElement('span');
+      durTag.className = 'tag';
+      durTag.textContent = `${m.duration.toFixed(1)}s`;
+      metaEl.appendChild(durTag);
+    }
+
+    card.appendChild(nameEl);
+    card.appendChild(metaEl);
+
+    if (!state.charBatchMode) {
+      const delX = document.createElement('button');
+      delX.type = 'button';
+      delX.className = 'card-del-btn';
+      delX.textContent = '×';
+      delX.title = t.removeAction;
+      delX.onclick = (e) => {
+        e.stopPropagation();
+        postToNative({
+          type: 'deleteMotions',
+          bundles: [m.bundle],
+          kind: state.charMotionKind,
+          displayLabel: label,
+        });
+      };
+      card.appendChild(delX);
+    }
+
+    card.onclick = () => {
+      if (state.charBatchMode) {
+        if (state.charSelectedBundles.has(m.bundle)) state.charSelectedBundles.delete(m.bundle);
+        else state.charSelectedBundles.add(m.bundle);
+        renderCharMotionsPane();
+      } else {
+        postToNative({
+          type: 'previewMotion',
+          bundle: m.bundle,
+          kind: state.charMotionKind,
+          urlPath: m.url_path,
+          mood: m.mood || 'friendly',
+          targetChar: charCode,
+        });
+      }
+    };
+
+    el.charMotionGrid.appendChild(card);
+  }
+}
+
+function syncCharSubTabVisibility() {
+  const isOutfits = state.charSubTab !== 'motions';
+  el.subTabOutfits?.classList.toggle('active', isOutfits);
+  el.subTabCharMotions?.classList.toggle('active', !isOutfits);
+  el.charOutfitsView?.classList.toggle('hidden', !isOutfits);
+  el.charMotionsView?.classList.toggle('hidden', isOutfits);
+  updateImportButtonLabel();
+  syncDropContext();
+}
+
 function renderOutfitPane() {
   const ch = state.charMap.get(state.viewingCharCode);
   if (!ch) {
@@ -198,8 +348,12 @@ function renderOutfitPane() {
     el.charActions.innerHTML = '';
     el.groupChips.innerHTML = '';
     el.outfitGrid.innerHTML = `<div class="empty-tip">${t.emptyModels}</div>`;
+    if (el.subTabCharMotions) el.subTabCharMotions.textContent = t.subTabCharMotions(0);
+    if (el.charMotionGrid) el.charMotionGrid.innerHTML = '';
     return;
   }
+  renderCharMotionsPane();
+  syncCharSubTabVisibility();
 
   const names = getCharacterNames(ch);
   el.selectedCharName.textContent = names.primary;
@@ -310,8 +464,8 @@ function renderOutfitPane() {
 
 function renderMotionsPane() {
   if (!state.catalog) return;
-  const motions = state.catalog.motions || [];
-  const idles = state.catalog.idle_loops || [];
+  const motions = (state.catalog.motions || []).filter((m) => !m.target_char || m.target_char === 'cmmn');
+  const idles = (state.catalog.idle_loops || []).filter((m) => !m.target_char || m.target_char === 'cmmn');
   el.tabKindMotion.textContent = t.kindMotion(motions.length);
   el.tabKindIdle.textContent = t.kindIdle(idles.length);
   el.tabKindMotion.classList.toggle('active', state.motionKind === 'motion');
@@ -430,6 +584,7 @@ function renderMotionsPane() {
           kind: state.motionKind,
           urlPath: m.url_path,
           mood: m.mood || 'friendly',
+          targetChar: 'cmmn',
         });
       }
     };
@@ -452,6 +607,7 @@ function switchTab(tab) {
   el.tabMotions.classList.toggle('active', state.activeTab === 'motions');
   syncTabVisibility();
   updateImportButtonLabel();
+  syncDropContext();
   if (state.activeTab === 'motions') {
     renderMotionsPane();
   }
@@ -477,6 +633,7 @@ async function loadCatalog() {
     state.viewingCharCode = state.catalog.default_char || state.catalog.characters?.[0]?.code || '';
   }
   state.selectedBundles.clear();
+  state.charSelectedBundles.clear();
   updateHeaderSummary();
   updateFooterRestore();
   syncTabVisibility();
@@ -493,12 +650,54 @@ el.tabMotions.addEventListener('click', () => switchTab('motions'));
 el.tabKindMotion.addEventListener('click', () => {
   state.motionKind = 'motion';
   state.selectedBundles.clear();
+  syncDropContext();
   renderMotionsPane();
 });
 el.tabKindIdle.addEventListener('click', () => {
   state.motionKind = 'idle';
   state.selectedBundles.clear();
+  syncDropContext();
   renderMotionsPane();
+});
+
+el.subTabOutfits?.addEventListener('click', () => {
+  state.charSubTab = 'outfits';
+  syncCharSubTabVisibility();
+});
+el.subTabCharMotions?.addEventListener('click', () => {
+  state.charSubTab = 'motions';
+  syncCharSubTabVisibility();
+  renderCharMotionsPane();
+});
+el.charTabKindMotion?.addEventListener('click', () => {
+  state.charMotionKind = 'motion';
+  state.charSelectedBundles.clear();
+  syncDropContext();
+  renderCharMotionsPane();
+});
+el.charTabKindIdle?.addEventListener('click', () => {
+  state.charMotionKind = 'idle';
+  state.charSelectedBundles.clear();
+  syncDropContext();
+  renderCharMotionsPane();
+});
+el.charMotionSearch?.addEventListener('input', () => {
+  state.charMotionQuery = el.charMotionSearch.value;
+  renderCharMotionsPane();
+});
+el.btnCharBatchMode?.addEventListener('click', () => {
+  state.charBatchMode = !state.charBatchMode;
+  state.charSelectedBundles.clear();
+  renderCharMotionsPane();
+});
+el.btnCharDeleteBatch?.addEventListener('click', () => {
+  if (state.charSelectedBundles.size === 0) return;
+  postToNative({
+    type: 'deleteMotions',
+    bundles: Array.from(state.charSelectedBundles),
+    kind: state.charMotionKind,
+    displayLabel: '',
+  });
 });
 
 el.charSearch.addEventListener('input', () => {
@@ -540,7 +739,9 @@ if (el.btnEmptyImport) {
 if (el.btnImport) {
   el.btnImport.addEventListener('click', () => {
     if (state.activeTab === 'motions') {
-      postToNative({ type: 'importMotionDialog', kind: state.motionKind });
+      postToNative({ type: 'importMotionDialog', kind: state.motionKind, targetChar: 'cmmn' });
+    } else if (state.charSubTab === 'motions' && state.viewingCharCode) {
+      postToNative({ type: 'importMotionDialog', kind: state.charMotionKind, targetChar: state.viewingCharCode });
     } else {
       postToNative({ type: 'importDialog' });
     }

@@ -429,7 +429,7 @@
     return updated;
 }
 
-- (nullable NSDictionary *)importMotionFileAtURL:(NSURL *)fileURL kind:(NSString *)kind error:(NSError **)error {
+- (nullable NSDictionary *)importMotionFileAtURL:(NSURL *)fileURL kind:(NSString *)kind targetChar:(nullable NSString *)targetChar error:(NSError **)error {
     if (!fileURL) return nil;
     NSString *ext = [[fileURL pathExtension] lowercaseString];
     if (![@[@"vrma", @"glb"] containsObject:ext]) {
@@ -469,10 +469,11 @@
         }
 
         NSString *normKind = [kind isEqualToString:@"idle"] ? @"idle" : @"motion";
+        NSString *normTarget = (targetChar.length > 0) ? targetChar : @"cmmn";
         NSMutableDictionary *entry = [@{
             @"bundle": bundle,
             @"category": @"user_motion",
-            @"target_char": @"cmmn",
+            @"target_char": normTarget,
             @"short_name": rawStem,
             @"verb": @"custom",
             @"mood": @"friendly",
@@ -502,9 +503,25 @@
         }];
         if (idx != NSNotFound) {
             [self.entries removeObjectAtIndex:idx];
-            [self saveIndexUnlocked];
             NSURL *dirURL = [self.avatarsDirURL URLByAppendingPathComponent:charCode isDirectory:YES];
             [[NSFileManager defaultManager] removeItemAtURL:dirURL error:nil];
+
+            NSMutableIndexSet *motionDropIdx = [NSMutableIndexSet indexSet];
+            [self.userMotions enumerateObjectsUsingBlock:^(NSMutableDictionary *m, NSUInteger i, BOOL *stop) {
+                if ([m[@"target_char"] isEqualToString:charCode]) {
+                    [motionDropIdx addIndex:i];
+                    NSString *b = m[@"bundle"];
+                    if (b.length > 0) {
+                        NSURL *mDir = [self.motionsDirURL URLByAppendingPathComponent:b isDirectory:YES];
+                        [[NSFileManager defaultManager] removeItemAtURL:mDir error:nil];
+                    }
+                }
+            }];
+            if (motionDropIdx.count > 0) {
+                [self.userMotions removeObjectsAtIndexes:motionDropIdx];
+            }
+
+            [self saveIndexUnlocked];
             ok = YES;
         } else {
             [self.hiddenCharacters addObject:charCode];

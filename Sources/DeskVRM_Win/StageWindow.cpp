@@ -231,8 +231,8 @@ void StageWindow::ReloadCatalogAndSwitch(const std::string& charCode, const std:
     CallJS("window.__stageReloadCatalog", json({{"charCode", charCode.empty() ? st.charCode : charCode}, {"outfitId", outfitId.empty() ? st.outfitId : outfitId}}).dump());
 }
 
-void StageWindow::PreviewMotion(const std::string& bundle, const std::string& kind, const std::string& urlPath, const std::string& mood) {
-    CallJS("window.__stagePreviewMotion", json({{"bundle", bundle}, {"kind", kind}, {"urlPath", urlPath}, {"mood", mood}}).dump());
+void StageWindow::PreviewMotion(const std::string& bundle, const std::string& kind, const std::string& urlPath, const std::string& mood, const std::string& targetChar) {
+    CallJS("window.__stagePreviewMotion", json({{"bundle", bundle}, {"kind", kind}, {"urlPath", urlPath}, {"mood", mood}, {"targetChar", targetChar.empty() ? "cmmn" : targetChar}}).dump());
 }
 
 void StageWindow::TriggerInteract() {

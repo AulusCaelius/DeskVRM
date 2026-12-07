@@ -405,6 +405,237 @@ export class CustomNprAdapter {
   }
 }
 
+// 4 套内置程序化预设待机站姿（VRM 1.0 归一化骨骼欧拉角，ZYX 顺序，弧度）
+const PRESET_FINGER_CURL = {
+  leftThumbProximal: [0, -0.20, -0.12],
+  leftThumbDistal: [0, -0.12, 0],
+  leftIndexProximal: [0, 0, -0.18],
+  leftIndexIntermediate: [0, 0, -0.24],
+  leftIndexDistal: [0, 0, -0.16],
+  leftMiddleProximal: [0, 0, -0.22],
+  leftMiddleIntermediate: [0, 0, -0.28],
+  leftMiddleDistal: [0, 0, -0.18],
+  leftRingProximal: [0, 0, -0.26],
+  leftRingIntermediate: [0, 0, -0.30],
+  leftRingDistal: [0, 0, -0.20],
+  leftLittleProximal: [0, 0, -0.28],
+  leftLittleIntermediate: [0, 0, -0.30],
+  leftLittleDistal: [0, 0, -0.20],
+  rightThumbProximal: [0, 0.20, 0.12],
+  rightThumbDistal: [0, 0.12, 0],
+  rightIndexProximal: [0, 0, 0.18],
+  rightIndexIntermediate: [0, 0, 0.24],
+  rightIndexDistal: [0, 0, 0.16],
+  rightMiddleProximal: [0, 0, 0.22],
+  rightMiddleIntermediate: [0, 0, 0.28],
+  rightMiddleDistal: [0, 0, 0.18],
+  rightRingProximal: [0, 0, 0.26],
+  rightRingIntermediate: [0, 0, 0.30],
+  rightRingDistal: [0, 0, 0.20],
+  rightLittleProximal: [0, 0, 0.28],
+  rightLittleIntermediate: [0, 0, 0.30],
+  rightLittleDistal: [0, 0, 0.20],
+};
+
+const PRESET_IDLE_POSES = [
+  {
+    name: 'relaxed',
+    bones: {
+      hips: [0, 0.04, -0.02],
+      spine: [0.02, -0.02, 0.02],
+      chest: [0.01, -0.02, 0.01],
+      neck: [0.02, 0.01, -0.02],
+      head: [0.02, 0.02, -0.03],
+      leftShoulder: [0, 0, -0.04],
+      rightShoulder: [0, 0, 0.04],
+      leftUpperArm: [-0.06, -0.08, -1.26],
+      rightUpperArm: [-0.05, 0.08, 1.26],
+      leftLowerArm: [0, -0.24, 0],
+      rightLowerArm: [0, 0.26, 0],
+      leftHand: [0, 0, -0.08],
+      rightHand: [0, 0, 0.08],
+      leftUpperLeg: [-0.03, 0.04, 0.035],
+      rightUpperLeg: [0.02, -0.04, -0.035],
+      leftLowerLeg: [0.05, 0, 0],
+      rightLowerLeg: [0.03, 0, 0],
+    },
+  },
+  {
+    name: 'handOnHip',
+    bones: {
+      hips: [0, -0.08, 0.04],
+      spine: [-0.01, 0.05, -0.03],
+      chest: [-0.01, 0.05, -0.02],
+      neck: [0.01, -0.02, 0.02],
+      head: [0.01, -0.04, 0.05],
+      leftShoulder: [0, 0, -0.04],
+      rightShoulder: [0, 0, -0.02],
+      leftUpperArm: [-0.05, -0.08, -1.24],
+      leftLowerArm: [0, -0.26, 0],
+      leftHand: [0, 0, -0.08],
+      rightUpperArm: [1.15, -0.28, 0.80],
+      rightLowerArm: [0, 1.70, 0],
+      rightHand: [0, -0.15, -0.22],
+      leftUpperLeg: [0.03, 0.06, 0.05],
+      rightUpperLeg: [-0.02, -0.04, -0.03],
+      leftLowerLeg: [0.06, 0, 0],
+      rightLowerLeg: [0.02, 0, 0],
+    },
+  },
+  {
+    name: 'handsBehindBack',
+    bones: {
+      hips: [0, 0.03, -0.015],
+      spine: [0.06, 0, 0],
+      chest: [0.04, 0, 0],
+      neck: [-0.04, 0, 0.02],
+      head: [-0.05, 0.03, 0.04],
+      leftShoulder: [0, 0.06, -0.04],
+      rightShoulder: [0, -0.06, 0.04],
+      rightUpperArm: [1.30, -0.45, 1.15],
+      rightLowerArm: [0, 1.15, 0],
+      rightHand: [0, 0.12, 0.08],
+      leftUpperArm: [1.30, 0.45, -1.15],
+      leftLowerArm: [0, -1.15, 0],
+      leftHand: [0, -0.12, -0.08],
+      leftUpperLeg: [-0.03, 0.03, 0.03],
+      rightUpperLeg: [0.02, -0.03, -0.03],
+      leftLowerLeg: [0.05, 0, 0],
+      rightLowerLeg: [0.04, 0, 0],
+    },
+  },
+  {
+    name: 'handsFront',
+    bones: {
+      hips: [0, -0.02, 0.01],
+      spine: [0.02, 0.01, -0.01],
+      chest: [0.02, 0.01, -0.01],
+      neck: [0.02, 0, 0.015],
+      head: [0.03, -0.02, 0.03],
+      leftShoulder: [0, -0.05, -0.04],
+      rightShoulder: [0, 0.05, 0.04],
+      rightUpperArm: [0.95, 0.22, 1.18],
+      rightLowerArm: [0, 1.15, 0],
+      rightHand: [0, -0.10, 0.12],
+      leftUpperArm: [0.95, -0.22, -1.18],
+      leftLowerArm: [0, -1.15, 0],
+      leftHand: [0, 0.10, -0.12],
+      leftUpperLeg: [-0.02, 0.03, 0.025],
+      rightUpperLeg: [0.02, -0.03, -0.025],
+      leftLowerLeg: [0.04, 0, 0],
+      rightLowerLeg: [0.04, 0, 0],
+    },
+  },
+];
+
+class ProceduralIdleDriver {
+  constructor(vrm) {
+    this.vrm = vrm;
+    this.isVrm0 = vrm?.meta?.metaVersion === '0';
+    this.time = 0;
+    this.poseIndex = Math.floor(Math.random() * PRESET_IDLE_POSES.length);
+    this.switchTimer = randRange(20, 35);
+    this.recoverUntil = 0;
+
+    this.boneNames = new Set(Object.keys(PRESET_FINGER_CURL));
+    for (const p of PRESET_IDLE_POSES) {
+      for (const b of Object.keys(p.bones)) {
+        this.boneNames.add(b);
+      }
+    }
+
+    this._tmpEuler = new THREE.Euler(0, 0, 0, 'ZYX');
+    this._tmpQuat = new THREE.Quaternion();
+    this._tmpVec = new THREE.Vector3();
+  }
+
+  eulerToVrmQuat(rx, ry, rz, outQuat) {
+    this._tmpEuler.set(rx, ry, rz, 'ZYX');
+    outQuat.setFromEuler(this._tmpEuler);
+    if (this.isVrm0) {
+      outQuat.x = -outQuat.x;
+      outQuat.z = -outQuat.z;
+    }
+    return outQuat;
+  }
+
+  update(dt, lookYaw = 0, lookPitch = 0, { snap = false, recovering = false } = {}) {
+    const humanoid = this.vrm?.humanoid;
+    if (!humanoid) return;
+
+    this.time += dt;
+    if (recovering) {
+      this.recoverUntil = this.time + 0.85;
+    }
+
+    if (!snap) {
+      this.switchTimer -= dt;
+      if (this.switchTimer <= 0) {
+        this.switchTimer = randRange(20, 35);
+        if (PRESET_IDLE_POSES.length > 1) {
+          let nextIdx = this.poseIndex;
+          while (nextIdx === this.poseIndex) {
+            nextIdx = Math.floor(Math.random() * PRESET_IDLE_POSES.length);
+          }
+          this.poseIndex = nextIdx;
+        }
+      }
+    }
+
+    const pose = PRESET_IDLE_POSES[this.poseIndex] || PRESET_IDLE_POSES[0];
+    const breath = Math.sin(this.time * 1.65);
+    const sway = Math.sin(this.time * 0.68);
+    const swaySlow = Math.sin(this.time * 0.42 + 1.1);
+
+    const isRecovering = this.time < this.recoverUntil;
+    const alpha = snap ? 1.0 : 1 - Math.exp(-dt * (isRecovering ? 5.5 : 2.8));
+
+    const hipsNode = humanoid.getNormalizedBoneNode('hips');
+    const restHipsPos = humanoid.normalizedRestPose?.hips?.position;
+    if (hipsNode && Array.isArray(restHipsPos) && restHipsPos.length === 3) {
+      this._tmpVec.set(restHipsPos[0], restHipsPos[1], restHipsPos[2]);
+      if (snap) {
+        hipsNode.position.copy(this._tmpVec);
+      } else {
+        hipsNode.position.lerp(this._tmpVec, alpha);
+      }
+    }
+
+    for (const boneName of this.boneNames) {
+      const node = humanoid.getNormalizedBoneNode(boneName);
+      if (!node) continue;
+
+      const base = pose.bones[boneName] || PRESET_FINGER_CURL[boneName] || [0, 0, 0];
+      let rx = base[0];
+      let ry = base[1];
+      let rz = base[2];
+
+      if (boneName === 'spine') {
+        rx += breath * 0.010;
+        rz += sway * 0.012;
+      } else if (boneName === 'chest') {
+        rx += breath * 0.016;
+        ry += swaySlow * 0.014;
+      } else if (boneName === 'head') {
+        rx += breath * 0.008 - lookPitch * 0.20;
+        ry += swaySlow * 0.025 + lookYaw * 0.28;
+        rz += sway * 0.015;
+      } else if (boneName === 'leftUpperArm') {
+        rz -= breath * 0.012;
+      } else if (boneName === 'rightUpperArm') {
+        rz += breath * 0.012;
+      }
+
+      this.eulerToVrmQuat(rx, ry, rz, this._tmpQuat);
+      if (snap) {
+        node.quaternion.copy(this._tmpQuat);
+      } else {
+        node.quaternion.slerp(this._tmpQuat, alpha);
+      }
+    }
+  }
+}
+
 export class VrmAdapter {
   constructor(gltf, physicsData = null, hasCustomNpr = false) {
     this.kind = 'vrm';
@@ -484,6 +715,17 @@ export class VrmAdapter {
 
     this.facial = new BaseFacialDriver(VRM_MOOD_EXPRESSIONS, VRM_IDLE_MICRO, 'blink');
     this.activeExprKeys = new Set();
+    this.proceduralIdle = this.vrm?.humanoid ? new ProceduralIdleDriver(this.vrm) : null;
+    this.hadAnimationLastFrame = false;
+    this.hasSnappedInitialPose = false;
+  }
+
+  applyInitialPoseIfIdle() {
+    if (this.proceduralIdle && !this.hasSnappedInitialPose) {
+      this.proceduralIdle.update(0, this.lookYaw, this.lookPitch, { snap: true });
+      this.hasSnappedInitialPose = true;
+      this.vrm?.humanoid?.update?.();
+    }
   }
 
   async init() {
@@ -607,14 +849,17 @@ export class VrmAdapter {
       );
     }
 
-    // 4. 若无播放动作，为 chest / spine 添加轻微呼吸律动
-    if (!hasAnimation && this.vrm?.humanoid) {
-      this.breathTime += dt;
-      const chest = this.vrm.humanoid.getNormalizedBoneNode('chest') || this.vrm.humanoid.getNormalizedBoneNode('spine');
-      if (chest) {
-        chest.rotation.x = Math.sin(this.breathTime * 1.65) * 0.018;
-      }
+    // 4. 若无播放动作，由程序化待机驱动器维持自然站姿与呼吸律动
+    if (hasAnimation) {
+      this.hasSnappedInitialPose = true;
+    } else if (this.proceduralIdle) {
+      this.proceduralIdle.update(dt, this.lookYaw, this.lookPitch, {
+        snap: !this.hasSnappedInitialPose,
+        recovering: this.hadAnimationLastFrame,
+      });
+      this.hasSnappedInitialPose = true;
     }
+    this.hadAnimationLastFrame = hasAnimation;
 
     // 5. 推进物理、Expression 与 LookAt
     if (this.customPhysicsSolver) {

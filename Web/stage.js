@@ -199,6 +199,36 @@ async function fetchOptionalJson(urlPath) {
   }
 }
 
+function isClipCompatibleWithAdapter(item) {
+  if (!state.adapter || !item?.url_path) return false;
+  const isVrma = String(item.url_path).toLowerCase().endsWith('.vrma');
+  if (state.adapter.kind === 'vrm') return isVrma;
+  if (state.adapter.supportsGakumasMotionPool) return !isVrma;
+  return false;
+}
+
+function getEffectiveIdlePool() {
+  const compat = (state.idleLoops || []).filter(isClipCompatibleWithAdapter);
+  if (!compat.length) return [];
+  const excl = compat.filter((m) => m.target_char === state.charCode);
+  if (excl.length) return excl;
+  return compat.filter((m) => !m.target_char || m.target_char === 'cmmn');
+}
+
+function getEffectiveMotionPool({ autonomous = false } = {}) {
+  const compat = (state.motions || []).filter(isClipCompatibleWithAdapter);
+  if (!compat.length) return [];
+  const excl = compat.filter((m) => m.target_char === state.charCode);
+  const pool = excl.length ? excl : compat.filter((m) => !m.target_char || m.target_char === 'cmmn');
+  if (autonomous) {
+    const calm = pool.filter(
+      (m) => AUTONOMOUS_ALLOWED_MOODS.has(m.mood || 'friendly') && !AUTONOMOUS_EXCLUDED_VERBS.has(m.verb)
+    );
+    if (calm.length) return calm;
+  }
+  return pool;
+}
+
 function clearActiveModel() {
   if (state.mixer) {
     state.mixer.stopAllAction();
@@ -311,6 +341,10 @@ async function loadCharacterOutfit(charCode, outfitId) {
       state.mixer.update(0);
     } else {
       state.idleAction = null;
+      adapter.applyInitialPoseIfIdle?.();
+      if (getEffectiveIdlePool().length > 0) {
+        rotateIdleLoop(0.25, false);
+      }
     }
 
     adapter.resetPhysics();
@@ -359,8 +393,8 @@ function captureThumbnailDataURL() {
 function onMixerActionFinished(event) {
   if (state.pokeAction && event.action === state.pokeAction) {
     const wasAuto = state.isAutonomousAction;
-    const useGakumasPool = Boolean(state.adapter?.supportsGakumasMotionPool);
-    const shouldRotateStance = useGakumasPool && state.idleLoops.length > 1 && (wasAuto || Math.random() < 0.45);
+    const idlePool = getEffectiveIdlePool();
+    const shouldRotateStance = idlePool.length > 1 && (wasAuto || Math.random() < 0.45);
     if (shouldRotateStance) {
       rotateIdleLoop(wasAuto ? 0.65 : 0.45, true);
     } else {
@@ -369,11 +403,19 @@ function onMixerActionFinished(event) {
   }
 }
 
-function releaseClipLater(oldClip, mixerRef, delayMs = 450) {
-  if (!oldClip || !mixerRef || oldClip === state.embeddedIdleClip) return;
+function releaseClipLater(oldClip, mixerRef, delayMs = 450, actionToStop = null) {
+  if (!oldClip || !mixerRef || oldClip === state.embeddedIdleClip) {
+    if (actionToStop) {
+      setTimeout(() => {
+        try { actionToStop.stop(); } catch (_) {}
+      }, delayMs);
+    }
+    return;
+  }
   if (state.adapter?.embeddedClips?.includes(oldClip)) return;
   setTimeout(() => {
     try {
+      actionToStop?.stop();
       mixerRef.uncacheClip(oldClip);
     } catch (_) {}
   }, delayMs);
@@ -382,6 +424,7 @@ function releaseClipLater(oldClip, mixerRef, delayMs = 450) {
 function returnToIdle(fadeSec = 0.35) {
   state.adapter?.clearMoodExpression();
   state.isAutonomousAction = false;
+  const oldPokeAction = state.pokeAction;
   const oldClip = state.pokeClip;
   const mixerRef = state.mixer;
   if (state.idleAction) {
@@ -389,19 +432,19 @@ function returnToIdle(fadeSec = 0.35) {
     state.idleAction.reset();
     state.idleAction.setEffectiveWeight(1);
     state.idleAction.play();
-    if (state.pokeAction) {
-      state.pokeAction.crossFadeTo(state.idleAction, fadeSec, false);
+    if (oldPokeAction) {
+      oldPokeAction.crossFadeTo(state.idleAction, fadeSec, false);
     }
-  } else if (state.pokeAction) {
-    state.pokeAction.fadeOut(fadeSec);
+  } else if (oldPokeAction) {
+    oldPokeAction.fadeOut(fadeSec);
   }
   state.pokeAction = null;
   state.pokeClip = null;
-  releaseClipLater(oldClip, mixerRef, Math.max(450, fadeSec * 1000 + 200));
+  releaseClipLater(oldClip, mixerRef, Math.max(450, fadeSec * 1000 + 200), state.idleAction ? null : oldPokeAction);
 }
 
 function pickNextIdleLoop() {
-  const pool = state.idleLoops;
+  const pool = getEffectiveIdlePool();
   if (!pool.length) return null;
   const charStyle = state.characterStyles[state.charCode] || 'bd';
   const recentSet = new Set(state.recentIdleBundles);
@@ -467,7 +510,8 @@ async function fetchClipCached(bundle, urlPath, cacheMap, maxSize = 40) {
 }
 
 async function rotateIdleLoop(fadeSec = 1.0, fromFinishedAction = false) {
-  if (!state.adapter?.supportsGakumasMotionPool || !state.currentRoot || !state.mixer || !state.idleLoops.length) {
+  const idlePool = getEffectiveIdlePool();
+  if (!state.adapter || !state.currentRoot || !state.mixer || !idlePool.length) {
     if (fromFinishedAction) returnToIdle(0.4);
     return;
   }
@@ -493,7 +537,8 @@ async function rotateIdleLoop(fadeSec = 1.0, fromFinishedAction = false) {
         if (fromFinishedAction) returnToIdle(0.4);
         return;
       }
-      nextClip = scaleClipForCurrentCharacter(rawClip);
+      const isVrma = String(picked.url_path || '').toLowerCase().endsWith('.vrma');
+      nextClip = scaleClipForCurrentCharacter(rawClip, isVrma);
     }
 
     if (token !== state.idleToken || state.mixer !== mixerRef) {
@@ -570,45 +615,14 @@ function pickWeightedByVerb(arr, preferredVerbs) {
 }
 
 function pickRandomMotion({ autonomous = false } = {}) {
-  let pool = state.motions;
+  const pool = getEffectiveMotionPool({ autonomous });
   if (!pool.length) return null;
 
-  if (autonomous) {
-    const calmPool = pool.filter(
-      (m) => AUTONOMOUS_ALLOWED_MOODS.has(m.mood) && !AUTONOMOUS_EXCLUDED_VERBS.has(m.verb)
-    );
-    if (calmPool.length) pool = calmPool;
-  }
-
   const recentSet = new Set(state.recentMotionBundles);
-  const exclAll = pool.filter((m) => m.target_char === state.charCode);
-  const cmmnAll = pool.filter((m) => m.target_char === 'cmmn');
-
-  const filterFresh = (arr) => {
-    if (!arr.length) return [];
-    let list = arr.filter((m) => !recentSet.has(m.bundle) && (!state.lastMotionVerb || m.verb !== state.lastMotionVerb));
-    if (list.length) return list;
-    list = arr.filter((m) => !recentSet.has(m.bundle));
-    if (list.length) return list;
-    list = arr.filter((m) => !state.lastMotionVerb || m.verb !== state.lastMotionVerb);
-    return list.length ? list : arr;
-  };
-
-  const exclFresh = filterFresh(exclAll);
-  const cmmnFresh = filterFresh(cmmnAll);
-
-  let chosenPool = [];
-  if (exclFresh.length && cmmnFresh.length) {
-    const maxProb = autonomous ? 0.42 : 0.38;
-    const exclProb = Math.min(maxProb, Math.max(0.20, exclAll.length * 0.08));
-    chosenPool = Math.random() < exclProb ? exclFresh : cmmnFresh;
-  } else if (exclFresh.length) {
-    chosenPool = exclFresh;
-  } else if (cmmnFresh.length) {
-    chosenPool = cmmnFresh;
-  } else {
-    chosenPool = filterFresh(pool);
-  }
+  let list = pool.filter((m) => !recentSet.has(m.bundle) && (!state.lastMotionVerb || m.verb !== state.lastMotionVerb));
+  if (!list.length) list = pool.filter((m) => !recentSet.has(m.bundle));
+  if (!list.length) list = pool.filter((m) => !state.lastMotionVerb || m.verb !== state.lastMotionVerb);
+  const chosenPool = list.length ? list : pool;
 
   return pickWeightedByVerb(chosenPool, autonomous ? AUTONOMOUS_PREFERRED_VERBS : null);
 }
@@ -681,15 +695,11 @@ async function playOneShotMotion(picked, { autonomous = false } = {}) {
 
 function triggerPoke() {
   if (!state.adapter) return;
-  if (state.adapter.supportsGakumasMotionPool || (state.adapter.kind === 'vrm' && state.motions.length > 0)) {
-    const pool = state.adapter.supportsGakumasMotionPool
-      ? state.motions
-      : state.motions.filter((m) => String(m.url_path || '').toLowerCase().endsWith('.vrma'));
-    if (pool.length > 0) {
-      const picked = pickRandomMotion({ autonomous: false });
-      playOneShotMotion(picked, { autonomous: false });
-      return;
-    }
+  const pool = getEffectiveMotionPool({ autonomous: false });
+  if (pool.length > 0) {
+    const picked = pickRandomMotion({ autonomous: false });
+    playOneShotMotion(picked, { autonomous: false });
+    return;
   }
 
   // VRM / 通用 GLB 互动：轻弹跳 + 随机情绪表情 + 若有多条内置动画则轮播下一条
@@ -719,7 +729,6 @@ function triggerPoke() {
 }
 
 function triggerAutonomousMicroAction() {
-  if (!state.adapter?.supportsGakumasMotionPool) return;
   if (!state.currentRoot || !state.mixer || state.pokeAction || state.isSwitchingIdle || state.pointerDown) {
     return;
   }
@@ -730,11 +739,10 @@ function triggerAutonomousMicroAction() {
 }
 
 function updateIdleScheduler(dt) {
-  const canUsePool = Boolean(state.adapter?.supportsGakumasMotionPool || (state.adapter?.kind === 'vrm' && (state.idleLoops.length > 0 || state.motions.length > 0)));
-  if (!canUsePool) return;
-  if (!state.currentRoot || !state.mixer || state.pokeAction || state.pointerDown) return;
+  if (!state.adapter || !state.currentRoot || !state.mixer || state.pokeAction || state.pointerDown) return;
 
-  if (state.idleLoops.length > 1 && !state.isSwitchingIdle) {
+  const idlePool = getEffectiveIdlePool();
+  if (idlePool.length > 1 && !state.isSwitchingIdle) {
     state.idlePoseTimer -= dt;
     if (state.idlePoseTimer <= 0) {
       state.idlePoseTimer = randRange(20, 35);
@@ -742,7 +750,8 @@ function updateIdleScheduler(dt) {
     }
   }
 
-  if (state.motions.length > 0 && !state.isSwitchingIdle) {
+  const motionPool = getEffectiveMotionPool({ autonomous: true });
+  if (motionPool.length > 0 && !state.isSwitchingIdle) {
     state.idleAutoTimer -= dt;
     if (state.idleAutoTimer <= 0) {
       state.idleAutoTimer = randRange(35, 65);
@@ -898,6 +907,22 @@ window.__stageReloadCatalog = async (cfg) => {
     }
     if (resolvedChar !== prevChar || (resolvedOutfit && resolvedOutfit !== prevOutfit) || !state.currentRoot) {
       await loadCharacterOutfit(resolvedChar, resolvedOutfit);
+    } else if (!state.embeddedIdleClip) {
+      const idlePool = getEffectiveIdlePool();
+      const stillValid = Boolean(state.idleAction && idlePool.some((it) => it.bundle === state.currentIdleBundle));
+      if (!stillValid) {
+        if (idlePool.length > 0) {
+          rotateIdleLoop(0.45, false);
+        } else if (state.idleAction) {
+          const oldAction = state.idleAction;
+          const oldClip = state.currentIdleClip;
+          oldAction.fadeOut(0.4);
+          state.idleAction = null;
+          state.currentIdleClip = null;
+          state.currentIdleBundle = '';
+          releaseClipLater(oldClip, state.mixer, 500, oldAction);
+        }
+      }
     }
   } catch (err) {
     logNative('reloadCatalog failed: ' + (err?.message || String(err)));
@@ -905,14 +930,18 @@ window.__stageReloadCatalog = async (cfg) => {
 };
 
 window.__stagePreviewMotion = async (cfg) => {
-  if (!cfg || !state.currentRoot || !state.mixer) return;
+  if (!cfg || !cfg.urlPath) return;
+  if (cfg.targetChar && cfg.targetChar !== 'cmmn' && cfg.targetChar !== state.charCode && state.charMap.has(cfg.targetChar)) {
+    await loadCharacterOutfit(cfg.targetChar, '');
+  }
+  if (!state.currentRoot || !state.mixer) return;
   const { bundle, kind, urlPath, mood } = cfg;
-  if (!urlPath) return;
   try {
     if (kind === 'idle') {
       const rawClip = await fetchClipCached(bundle, urlPath, state.idleClipCache, 24);
       if (!rawClip) return;
-      const nextClip = scaleClipForCurrentCharacter(rawClip);
+      const isVrma = String(urlPath || '').toLowerCase().endsWith('.vrma');
+      const nextClip = scaleClipForCurrentCharacter(rawClip, isVrma);
       const nextIdleAction = state.mixer.clipAction(nextClip);
       nextIdleAction.enabled = true;
       nextIdleAction.reset();

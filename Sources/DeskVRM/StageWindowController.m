@@ -296,13 +296,14 @@ static const CGFloat kAspectRatio = 380.0 / 520.0;
     }];
 }
 
-- (void)previewMotionBundle:(NSString *)bundle kind:(NSString *)kind urlPath:(NSString *)urlPath mood:(NSString *)mood {
+- (void)previewMotionBundle:(NSString *)bundle kind:(NSString *)kind urlPath:(NSString *)urlPath mood:(NSString *)mood targetChar:(nullable NSString *)targetChar {
     if (!self.isWebReady) return;
     [self callJSFunction:@"window.__stagePreviewMotion" withJSON:@{
         @"bundle": bundle ?: @"",
         @"kind": kind ?: @"motion",
         @"urlPath": urlPath ?: @"",
-        @"mood": mood ?: @"friendly"
+        @"mood": mood ?: @"friendly",
+        @"targetChar": targetChar ?: @"cmmn"
     }];
 }
 

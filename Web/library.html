@@ -59,8 +59,28 @@
           </div>
           <div class="char-actions" id="charActions"></div>
         </div>
-        <div class="chip-bar" id="groupChips"></div>
-        <div class="outfit-grid" id="outfitGrid"></div>
+        <div class="char-subtabs" id="charSubTabs">
+          <button type="button" class="subtab-btn active" data-subtab="outfits" id="subTabOutfits">Outfits</button>
+          <button type="button" class="subtab-btn" data-subtab="motions" id="subTabCharMotions">Model Motions (0)</button>
+        </div>
+        <div class="char-subpane" id="charOutfitsView">
+          <div class="chip-bar" id="groupChips"></div>
+          <div class="outfit-grid" id="outfitGrid"></div>
+        </div>
+        <div class="char-subpane hidden" id="charMotionsView">
+          <div class="motions-toolbar">
+            <div class="seg-tabs small" id="charMotionKindTabs">
+              <button type="button" class="seg-btn active" data-kind="motion" id="charTabKindMotion">Reactions</button>
+              <button type="button" class="seg-btn" data-kind="idle" id="charTabKindIdle">Idle Loops</button>
+            </div>
+            <input id="charMotionSearch" class="motion-search" type="search" placeholder="Search…" autocomplete="off" />
+            <div class="batch-controls">
+              <button type="button" class="mini-btn" id="btnCharBatchMode">Select</button>
+              <button type="button" class="mini-btn danger hidden" id="btnCharDeleteBatch">Delete (0)</button>
+            </div>
+          </div>
+          <div class="motion-grid" id="charMotionGrid"></div>
+        </div>
       </section>
     </main>
 

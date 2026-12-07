@@ -132,7 +132,7 @@ void UserLibraryManager::SaveHiddenUnlocked() {
     if (out.is_open()) out << hidden_.dump(2);
 }
 
-ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const std::string& motionKind) {
+ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const std::string& motionKind, const std::string& targetChar) {
     ImportResult res;
     fs::path src(filePath);
     std::string ext = LowerExt(src);
@@ -151,10 +151,11 @@ ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const 
             return res;
         }
         std::string normKind = (motionKind == "idle") ? "idle" : "motion";
+        std::string normTarget = targetChar.empty() ? "cmmn" : targetChar;
         json entry = {
             {"bundle", bundle},
             {"category", "user_motion"},
-            {"target_char", "cmmn"},
+            {"target_char", normTarget},
             {"short_name", stem},
             {"verb", "custom"},
             {"mood", "friendly"},
@@ -378,9 +379,19 @@ bool UserLibraryManager::RemoveOrHideCharacter(const std::string& charCode) {
     for (size_t i = 0; i < entries_.size(); ++i) {
         if (entries_[i].value("code", "") == charCode) {
             entries_.erase(entries_.begin() + i);
-            SaveIndexUnlocked();
             std::error_code ec;
             fs::remove_all(fs::path(avatarsDir_) / StateStore::Utf8ToWide(charCode), ec);
+            for (size_t j = userMotions_.size(); j > 0; --j) {
+                size_t idx = j - 1;
+                if (userMotions_[idx].value("target_char", "") == charCode) {
+                    std::string b = userMotions_[idx].value("bundle", "");
+                    if (!b.empty()) {
+                        fs::remove_all(fs::path(motionsDir_) / StateStore::Utf8ToWide(b), ec);
+                    }
+                    userMotions_.erase(userMotions_.begin() + idx);
+                }
+            }
+            SaveIndexUnlocked();
             return true;
         }
     }

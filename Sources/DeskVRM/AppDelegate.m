@@ -179,10 +179,13 @@
 }
 
 - (void)stageDidReceiveDroppedModelFiles:(NSArray<NSURL *> *)fileURLs {
-    [self importModelURLs:fileURLs];
+    NSString *activeChar = [StageStateStore sharedStore].charCode;
+    [self importModelURLs:fileURLs
+               motionKind:@"motion"
+         motionTargetChar:(activeChar.length > 0 ? activeChar : @"cmmn")];
 }
 
-- (void)importModelURLs:(NSArray<NSURL *> *)fileURLs {
+- (void)importModelURLs:(NSArray<NSURL *> *)fileURLs motionKind:(NSString *)motionKind motionTargetChar:(NSString *)motionTargetChar {
     if (fileURLs.count == 0) return;
     NSMutableArray<NSURL *> *modelURLs = [NSMutableArray array];
     NSMutableArray<NSURL *> *motionURLs = [NSMutableArray array];
@@ -195,7 +198,7 @@
     }
 
     if (motionURLs.count > 0 && modelURLs.count == 0) {
-        [self libraryDidRequestImportMotionFiles:motionURLs kind:@"motion"];
+        [self libraryDidRequestImportMotionFiles:motionURLs kind:motionKind targetChar:motionTargetChar];
         return;
     }
 
@@ -211,8 +214,9 @@
         }
     }
     if (motionURLs.count > 0) {
+        NSString *attachedTarget = lastImported[@"charCode"] ?: motionTargetChar ?: @"cmmn";
         for (NSURL *url in motionURLs) {
-            [[UserLibraryManager sharedManager] importMotionFileAtURL:url kind:@"motion" error:nil];
+            [[UserLibraryManager sharedManager] importMotionFileAtURL:url kind:motionKind targetChar:attachedTarget error:nil];
         }
     }
     if (!lastImported) {
@@ -248,15 +252,15 @@
     [self rebuildStatusBarMenu];
 }
 
-- (void)libraryDidRequestImportFiles:(NSArray<NSURL *> *)fileURLs {
-    [self importModelURLs:fileURLs];
+- (void)libraryDidRequestImportFiles:(NSArray<NSURL *> *)fileURLs motionKind:(NSString *)motionKind targetChar:(NSString *)targetChar {
+    [self importModelURLs:fileURLs motionKind:motionKind motionTargetChar:targetChar];
 }
 
-- (void)libraryDidRequestImportMotionFiles:(NSArray<NSURL *> *)fileURLs kind:(NSString *)kind {
+- (void)libraryDidRequestImportMotionFiles:(NSArray<NSURL *> *)fileURLs kind:(NSString *)kind targetChar:(NSString *)targetChar {
     if (fileURLs.count == 0) return;
     NSDictionary *lastMotion = nil;
     for (NSURL *url in fileURLs) {
-        NSDictionary *res = [[UserLibraryManager sharedManager] importMotionFileAtURL:url kind:kind error:nil];
+        NSDictionary *res = [[UserLibraryManager sharedManager] importMotionFileAtURL:url kind:kind targetChar:targetChar error:nil];
         if (res) lastMotion = res;
     }
     if (!lastMotion) return;
@@ -272,7 +276,8 @@
     [self.stageController previewMotionBundle:motionPayload[@"bundle"]
                                          kind:motionPayload[@"kind"]
                                       urlPath:motionPayload[@"urlPath"]
-                                         mood:motionPayload[@"mood"]];
+                                         mood:motionPayload[@"mood"]
+                                   targetChar:motionPayload[@"targetChar"]];
 }
 
 - (void)libraryDidUpdateLibraryAndMaybeSwitchToChar:(nullable NSString *)charCode outfit:(nullable NSString *)outfitId {

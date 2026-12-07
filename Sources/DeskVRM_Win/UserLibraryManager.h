@@ -19,7 +19,7 @@ public:
     void Initialize(const std::wstring& appDataDir, const std::wstring& exeDir);
     std::wstring LibraryRoot() const { return libraryRoot_; }
 
-    ImportResult ImportFile(const std::wstring& filePath, const std::string& motionKind = "motion");
+    ImportResult ImportFile(const std::wstring& filePath, const std::string& motionKind = "motion", const std::string& targetChar = "cmmn");
     bool RenameCharacter(const std::string& charCode, const std::string& newName);
     bool RemoveOrHideCharacter(const std::string& charCode);
     bool RemoveOrHideOutfit(const std::string& outfitId, const std::string& charCode);

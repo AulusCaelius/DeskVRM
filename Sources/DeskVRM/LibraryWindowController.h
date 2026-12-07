@@ -5,8 +5,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @protocol LibraryWindowDelegate <NSObject>
 - (void)libraryDidSelectCharacter:(NSString *)charCode outfit:(NSString *)outfitId;
-- (void)libraryDidRequestImportFiles:(NSArray<NSURL *> *)fileURLs;
-- (void)libraryDidRequestImportMotionFiles:(NSArray<NSURL *> *)fileURLs kind:(NSString *)kind;
+- (void)libraryDidRequestImportFiles:(NSArray<NSURL *> *)fileURLs motionKind:(NSString *)motionKind targetChar:(NSString *)targetChar;
+- (void)libraryDidRequestImportMotionFiles:(NSArray<NSURL *> *)fileURLs kind:(NSString *)kind targetChar:(NSString *)targetChar;
 - (void)libraryDidRequestPreviewMotion:(NSDictionary *)motionPayload;
 - (void)libraryDidUpdateLibraryAndMaybeSwitchToChar:(nullable NSString *)charCode outfit:(nullable NSString *)outfitId;
 @end

@@ -81,7 +81,7 @@ void LibraryWindow::SyncStageAfterMutation(const std::string& deletedChar, const
     if (onLibraryMutated) onLibraryMutated(needSwitch ? nextChar : "__RELOAD_ONLY__", nextOutfit);
 }
 
-void LibraryWindow::OpenFileDialog(bool isMotion, const std::string& motionKind) {
+void LibraryWindow::OpenFileDialog(bool isMotion, const std::string& motionKind, const std::string& targetChar) {
     wchar_t buf[8192]{};
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
@@ -108,9 +108,9 @@ void LibraryWindow::OpenFileDialog(bool isMotion, const std::string& motionKind)
     }
     if (files.empty()) return;
     if (isMotion) {
-        if (onImportMotionFiles) onImportMotionFiles(files, motionKind);
+        if (onImportMotionFiles) onImportMotionFiles(files, motionKind, targetChar.empty() ? "cmmn" : targetChar);
     } else {
-        if (onImportFiles) onImportFiles(files);
+        if (onImportFiles) onImportFiles(files, dropMotionKind_, dropTargetChar_);
     }
 }
 
@@ -159,14 +159,22 @@ void LibraryWindow::InitWebView() {
                                                 if (onSelectCharacter) {
                                                     onSelectCharacter(body.value("charCode", ""), body.value("outfitId", ""));
                                                 }
+                                            } else if (type == "setDropContext") {
+                                                std::string tc = body.value("targetChar", "cmmn");
+                                                std::string mk = body.value("motionKind", "motion");
+                                                dropTargetChar_ = tc.empty() ? "cmmn" : tc;
+                                                dropMotionKind_ = (mk == "idle") ? "idle" : "motion";
                                             } else if (type == "importDialog") {
-                                                OpenFileDialog(false, "motion");
+                                                OpenFileDialog(false, dropMotionKind_, dropTargetChar_);
                                             } else if (type == "importMotionDialog") {
-                                                OpenFileDialog(true, body.value("kind", "motion"));
+                                                std::string mk = body.value("kind", "motion");
+                                                std::string tc = body.value("targetChar", "cmmn");
+                                                OpenFileDialog(true, mk, tc.empty() ? "cmmn" : tc);
                                             } else if (type == "previewMotion") {
                                                 if (onPreviewMotion) {
                                                     onPreviewMotion(body.value("bundle", ""), body.value("kind", "motion"),
-                                                                    body.value("urlPath", ""), body.value("mood", "friendly"));
+                                                                    body.value("urlPath", ""), body.value("mood", "friendly"),
+                                                                    body.value("targetChar", "cmmn"));
                                                 }
                                             } else if (type == "renameChar") {
                                                 std::string cc = body.value("charCode", "");
@@ -244,7 +252,7 @@ LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             if (DragQueryFileW(hDrop, i, path, MAX_PATH)) files.emplace_back(path);
         }
         DragFinish(hDrop);
-        if (!files.empty() && self->onImportFiles) self->onImportFiles(files);
+        if (!files.empty() && self->onImportFiles) self->onImportFiles(files, self->dropMotionKind_, self->dropTargetChar_);
         return 0;
     }
     case WM_CLOSE:
