@@ -244,6 +244,10 @@ LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         return 0;
     }
     case WM_CLOSE:
+        if (UserLibraryManager::Instance().FirstAvailableCharacter().first.empty()) {
+            PostQuitMessage(0);
+            return 0;
+        }
         ShowWindow(hwnd, SW_HIDE);
         return 0;
     }

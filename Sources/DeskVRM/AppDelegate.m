@@ -35,6 +35,11 @@
     return NO;
 }
 
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    [self.libraryController showAndFocus];
+    return YES;
+}
+
 #pragma mark - Status Bar & Menus
 
 - (void)setupStatusItem {

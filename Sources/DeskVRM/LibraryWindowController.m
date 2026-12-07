@@ -259,6 +259,12 @@
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
+    NSDictionary *cat = [[AssetCatalogManager sharedManager] catalogDictionary];
+    NSArray *chars = [cat[@"characters"] isKindOfClass:[NSArray class]] ? cat[@"characters"] : @[];
+    if (chars.count == 0) {
+        [NSApp terminate:nil];
+        return YES;
+    }
     [self.window orderOut:nil];
     return NO;
 }
