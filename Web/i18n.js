@@ -30,6 +30,9 @@ const MESSAGES = {
     batchDelete: (n) => `删除已选 (${n})`,
     emptyMotions: '暂无动作',
     emptyModels: '暂无模型，请点击右上角导入或拖入文件',
+    emptyTitle: '还没有导入任何 3D 模型',
+    emptyDesc: '将 .vrm / .glb / .vrmpack 文件直接拖放到此窗口，或点击下方按钮选择文件导入。',
+    emptyImportBtn: '＋ 选择模型文件导入',
     restoreHidden: (n) => `恢复已移除内置项 (${n})`,
     userImportedTag: '导入',
     moodLabels: {
@@ -85,6 +88,9 @@ const MESSAGES = {
     batchDelete: (n) => `刪除已選 (${n})`,
     emptyMotions: '暫無動作',
     emptyModels: '暫無模型，請點擊右上角匯入或拖入檔案',
+    emptyTitle: '尚未匯入任何 3D 模型',
+    emptyDesc: '將 .vrm / .glb / .vrmpack 檔案直接拖放到此視窗，或點擊下方按鈕選擇檔案匯入。',
+    emptyImportBtn: '＋ 選擇模型檔案匯入',
     restoreHidden: (n) => `復原已移除內建項目 (${n})`,
     userImportedTag: '匯入',
     moodLabels: {
@@ -140,6 +146,9 @@ const MESSAGES = {
     batchDelete: (n) => `選択削除 (${n})`,
     emptyMotions: 'モーションがありません',
     emptyModels: 'モデルがありません。右上のボタンまたはドラッグで追加してください',
+    emptyTitle: 'モデルがまだありません',
+    emptyDesc: '.vrm / .glb / .vrmpack ファイルをここにドラッグ＆ドロップするか、下のボタンから追加してください。',
+    emptyImportBtn: '＋ モデルファイルを選択',
     restoreHidden: (n) => `削除した内蔵項目を復元 (${n})`,
     userImportedTag: '追加',
     moodLabels: {
@@ -195,6 +204,9 @@ const MESSAGES = {
     batchDelete: (n) => `Delete (${n})`,
     emptyMotions: 'No motions available',
     emptyModels: 'No models available. Drop a .vrm / .glb file or click + Import.',
+    emptyTitle: 'No 3D Models Yet',
+    emptyDesc: 'Drop a .vrm, .glb, or .vrmpack file anywhere in this window, or click below to import.',
+    emptyImportBtn: '＋ Select Model File',
     restoreHidden: (n) => `Restore Hidden (${n})`,
     userImportedTag: 'Imported',
     moodLabels: {

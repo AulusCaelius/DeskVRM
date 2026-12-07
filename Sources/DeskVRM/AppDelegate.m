@@ -23,6 +23,12 @@
 
     [self setupStatusItem];
     [self.stageController show];
+
+    NSDictionary *cat = [[AssetCatalogManager sharedManager] catalogDictionary];
+    NSArray *chars = [cat[@"characters"] isKindOfClass:[NSArray class]] ? cat[@"characters"] : @[];
+    if (chars.count == 0) {
+        [self.libraryController showAndFocus];
+    }
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {

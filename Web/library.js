@@ -27,6 +27,10 @@ const el = {
   tabMotions: document.getElementById('tabMotions'),
   btnImport: document.getElementById('btnImport'),
   modelsPane: document.getElementById('modelsPane'),
+  modelsEmptyPane: document.getElementById('modelsEmptyPane'),
+  emptyTitle: document.getElementById('emptyTitle'),
+  emptyDesc: document.getElementById('emptyDesc'),
+  btnEmptyImport: document.getElementById('btnEmptyImport'),
   motionsPane: document.getElementById('motionsPane'),
   charSearch: document.getElementById('charSearch'),
   charList: document.getElementById('charList'),
@@ -57,6 +61,9 @@ function applyStaticLocale() {
   el.charSearch.placeholder = t.searchPlaceholder;
   el.motionSearch.placeholder = t.motionSearchPlaceholder;
   el.footerHint.textContent = `${t.footerHint} · ${t.importHint}`;
+  if (el.emptyTitle) el.emptyTitle.textContent = t.emptyTitle;
+  if (el.emptyDesc) el.emptyDesc.textContent = t.emptyDesc;
+  if (el.btnEmptyImport) el.btnEmptyImport.textContent = t.emptyImportBtn;
   updateImportButtonLabel();
 }
 
@@ -431,12 +438,19 @@ function renderMotionsPane() {
   }
 }
 
+function syncTabVisibility() {
+  const isModels = state.activeTab === 'models';
+  const hasModels = (state.catalog?.characters?.length || 0) > 0;
+  el.modelsEmptyPane?.classList.toggle('hidden', !(isModels && !hasModels));
+  el.modelsPane.classList.toggle('hidden', !(isModels && hasModels));
+  el.motionsPane.classList.toggle('hidden', isModels);
+}
+
 function switchTab(tab) {
   state.activeTab = tab === 'motions' ? 'motions' : 'models';
   el.tabModels.classList.toggle('active', state.activeTab === 'models');
   el.tabMotions.classList.toggle('active', state.activeTab === 'motions');
-  el.modelsPane.classList.toggle('hidden', state.activeTab !== 'models');
-  el.motionsPane.classList.toggle('hidden', state.activeTab !== 'motions');
+  syncTabVisibility();
   updateImportButtonLabel();
   if (state.activeTab === 'motions') {
     renderMotionsPane();
@@ -465,6 +479,7 @@ async function loadCatalog() {
   state.selectedBundles.clear();
   updateHeaderSummary();
   updateFooterRestore();
+  syncTabVisibility();
   renderCharList();
   renderOutfitPane();
   if (state.activeTab === 'motions') {
@@ -515,6 +530,12 @@ el.btnDeleteBatch.addEventListener('click', () => {
 el.btnRestoreHidden.addEventListener('click', () => {
   postToNative({ type: 'restoreHidden' });
 });
+
+if (el.btnEmptyImport) {
+  el.btnEmptyImport.addEventListener('click', () => {
+    postToNative({ type: 'importDialog' });
+  });
+}
 
 if (el.btnImport) {
   el.btnImport.addEventListener('click', () => {

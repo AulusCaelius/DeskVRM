@@ -63,6 +63,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     };
 
     stage.Show();
+    if (UserLibraryManager::Instance().FirstAvailableCharacter().first.empty()) {
+        library.ShowAndFocus();
+    }
 
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0)) {
