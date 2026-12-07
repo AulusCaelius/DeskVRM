@@ -890,6 +890,8 @@ window.__stageBootstrap = async (cfg) => {
 
 window.__stageReloadCatalog = async (cfg) => {
   try {
+    state.motionClipCache.clear();
+    state.idleClipCache.clear();
     await fetchCatalog();
     const prevChar = state.charCode;
     const prevOutfit = state.outfitId;

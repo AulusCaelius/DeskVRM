@@ -18,12 +18,16 @@ const state = {
   charMotionQuery: '',
   charBatchMode: false,
   charSelectedBundles: new Set(),
+  visibleCharMotionBundles: [],
   motionKind: 'motion', // 'motion' | 'idle'
   motionMood: 'all',
   motionQuery: '',
   batchMode: false,
   selectedBundles: new Set(),
+  visibleMotionBundles: [],
 };
+
+let suppressCardClick = false;
 
 const el = {
   wardrobeTitle: document.getElementById('wardrobeTitle'),
@@ -54,15 +58,18 @@ const el = {
   charTabKindIdle: document.getElementById('charTabKindIdle'),
   charMotionSearch: document.getElementById('charMotionSearch'),
   btnCharBatchMode: document.getElementById('btnCharBatchMode'),
+  btnCharSelectAll: document.getElementById('btnCharSelectAll'),
   btnCharDeleteBatch: document.getElementById('btnCharDeleteBatch'),
   charMotionGrid: document.getElementById('charMotionGrid'),
   tabKindMotion: document.getElementById('tabKindMotion'),
   tabKindIdle: document.getElementById('tabKindIdle'),
   motionSearch: document.getElementById('motionSearch'),
   btnBatchMode: document.getElementById('btnBatchMode'),
+  btnSelectAll: document.getElementById('btnSelectAll'),
   btnDeleteBatch: document.getElementById('btnDeleteBatch'),
   moodChips: document.getElementById('moodChips'),
   motionGrid: document.getElementById('motionGrid'),
+  marqueeBox: document.getElementById('marqueeBox'),
   footerHint: document.getElementById('footerHint'),
   btnRestoreHidden: document.getElementById('btnRestoreHidden'),
 };
@@ -223,6 +230,36 @@ function renderCharList() {
   }
 }
 
+function syncCharMotionBatchToolbar() {
+  if (el.btnCharBatchMode) {
+    el.btnCharBatchMode.textContent = state.charBatchMode ? t.batchCancel : t.batchSelect;
+  }
+  const vis = state.visibleCharMotionBundles || [];
+  if (el.btnCharSelectAll) {
+    const showSelAll = state.charBatchMode && vis.length > 0;
+    el.btnCharSelectAll.classList.toggle('hidden', !showSelAll);
+    const allSel = vis.length > 0 && vis.every((b) => state.charSelectedBundles.has(b));
+    el.btnCharSelectAll.textContent = allSel ? t.deselectAll : t.selectAll;
+  }
+  if (el.btnCharDeleteBatch) {
+    el.btnCharDeleteBatch.classList.toggle('hidden', !state.charBatchMode || state.charSelectedBundles.size === 0);
+    el.btnCharDeleteBatch.textContent = t.batchDelete(state.charSelectedBundles.size);
+  }
+}
+
+function syncUniversalMotionBatchToolbar() {
+  el.btnBatchMode.textContent = state.batchMode ? t.batchCancel : t.batchSelect;
+  const vis = state.visibleMotionBundles || [];
+  if (el.btnSelectAll) {
+    const showSelAll = state.batchMode && vis.length > 0;
+    el.btnSelectAll.classList.toggle('hidden', !showSelAll);
+    const allSel = vis.length > 0 && vis.every((b) => state.selectedBundles.has(b));
+    el.btnSelectAll.textContent = allSel ? t.deselectAll : t.selectAll;
+  }
+  el.btnDeleteBatch.classList.toggle('hidden', !state.batchMode || state.selectedBundles.size === 0);
+  el.btnDeleteBatch.textContent = t.batchDelete(state.selectedBundles.size);
+}
+
 function renderCharMotionsPane() {
   if (!state.catalog || !el.charMotionGrid) return;
   const charCode = state.viewingCharCode;
@@ -240,13 +277,6 @@ function renderCharMotionsPane() {
     el.charTabKindIdle.textContent = t.kindIdle(allIdles.length);
     el.charTabKindIdle.classList.toggle('active', state.charMotionKind === 'idle');
   }
-  if (el.btnCharBatchMode) {
-    el.btnCharBatchMode.textContent = state.charBatchMode ? t.batchCancel : t.batchSelect;
-  }
-  if (el.btnCharDeleteBatch) {
-    el.btnCharDeleteBatch.classList.toggle('hidden', !state.charBatchMode || state.charSelectedBundles.size === 0);
-    el.btnCharDeleteBatch.textContent = t.batchDelete(state.charSelectedBundles.size);
-  }
 
   const sourceList = state.charMotionKind === 'idle' ? allIdles : allMots;
   const q = state.charMotionQuery.trim().toLowerCase();
@@ -255,6 +285,8 @@ function renderCharMotionsPane() {
     const hay = `${m.label_zh || ''} ${m.short_name || ''} ${m.bundle || ''} ${m.verb || ''}`.toLowerCase();
     return hay.includes(q);
   });
+  state.visibleCharMotionBundles = filtered.map((m) => m.bundle);
+  syncCharMotionBatchToolbar();
 
   el.charMotionGrid.innerHTML = '';
   if (!filtered.length) {
@@ -267,6 +299,7 @@ function renderCharMotionsPane() {
     const isSel = state.charBatchMode && state.charSelectedBundles.has(m.bundle);
     const card = document.createElement('div');
     card.className = `motion-card${isSel ? ' selected' : ''}`;
+    card.dataset.bundle = m.bundle;
     card.title = m.bundle;
 
     const nameEl = document.createElement('div');
@@ -309,6 +342,7 @@ function renderCharMotionsPane() {
     }
 
     card.onclick = () => {
+      if (suppressCardClick) return;
       if (state.charBatchMode) {
         if (state.charSelectedBundles.has(m.bundle)) state.charSelectedBundles.delete(m.bundle);
         else state.charSelectedBundles.add(m.bundle);
@@ -471,10 +505,6 @@ function renderMotionsPane() {
   el.tabKindMotion.classList.toggle('active', state.motionKind === 'motion');
   el.tabKindIdle.classList.toggle('active', state.motionKind === 'idle');
 
-  el.btnBatchMode.textContent = state.batchMode ? t.batchCancel : t.batchSelect;
-  el.btnDeleteBatch.classList.toggle('hidden', !state.batchMode || state.selectedBundles.size === 0);
-  el.btnDeleteBatch.textContent = t.batchDelete(state.selectedBundles.size);
-
   const sourceList = state.motionKind === 'idle' ? idles : motions;
   const q = state.motionQuery.trim().toLowerCase();
 
@@ -511,6 +541,8 @@ function renderMotionsPane() {
     }
     return true;
   });
+  state.visibleMotionBundles = filtered.map((m) => m.bundle);
+  syncUniversalMotionBatchToolbar();
 
   el.motionGrid.innerHTML = '';
   if (!filtered.length) {
@@ -523,6 +555,7 @@ function renderMotionsPane() {
     const isSel = state.batchMode && state.selectedBundles.has(m.bundle);
     const card = document.createElement('div');
     card.className = `motion-card${isSel ? ' selected' : ''}`;
+    card.dataset.bundle = m.bundle;
     card.title = m.bundle;
 
     const nameEl = document.createElement('div');
@@ -573,6 +606,7 @@ function renderMotionsPane() {
     }
 
     card.onclick = () => {
+      if (suppressCardClick) return;
       if (state.batchMode) {
         if (state.selectedBundles.has(m.bundle)) state.selectedBundles.delete(m.bundle);
         else state.selectedBundles.add(m.bundle);
@@ -690,6 +724,17 @@ el.btnCharBatchMode?.addEventListener('click', () => {
   state.charSelectedBundles.clear();
   renderCharMotionsPane();
 });
+el.btnCharSelectAll?.addEventListener('click', () => {
+  const vis = state.visibleCharMotionBundles || [];
+  if (!vis.length) return;
+  const allSel = vis.every((b) => state.charSelectedBundles.has(b));
+  if (allSel) {
+    for (const b of vis) state.charSelectedBundles.delete(b);
+  } else {
+    for (const b of vis) state.charSelectedBundles.add(b);
+  }
+  renderCharMotionsPane();
+});
 el.btnCharDeleteBatch?.addEventListener('click', () => {
   if (state.charSelectedBundles.size === 0) return;
   postToNative({
@@ -714,6 +759,107 @@ el.btnBatchMode.addEventListener('click', () => {
   state.batchMode = !state.batchMode;
   state.selectedBundles.clear();
   renderMotionsPane();
+});
+el.btnSelectAll?.addEventListener('click', () => {
+  const vis = state.visibleMotionBundles || [];
+  if (!vis.length) return;
+  const allSel = vis.every((b) => state.selectedBundles.has(b));
+  if (allSel) {
+    for (const b of vis) state.selectedBundles.delete(b);
+  } else {
+    for (const b of vis) state.selectedBundles.add(b);
+  }
+  renderMotionsPane();
+});
+
+function attachMarqueeSelection(gridEl, { isBatchActive, enableBatch, getSelected, syncToolbar, render }) {
+  if (!gridEl || !el.marqueeBox) return;
+  gridEl.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('.card-del-btn')) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const shiftKey = e.shiftKey;
+    const metaOrCtrl = e.metaKey || e.ctrlKey;
+    const initialSet = new Set(getSelected());
+    let isDragging = false;
+
+    const onMove = (mv) => {
+      const dist = Math.hypot(mv.clientX - startX, mv.clientY - startY);
+      if (!isDragging) {
+        if (dist < 6) return;
+        isDragging = true;
+        suppressCardClick = true;
+        if (!isBatchActive()) {
+          enableBatch();
+        }
+        el.marqueeBox.classList.remove('hidden');
+      }
+
+      const left = Math.min(startX, mv.clientX);
+      const top = Math.min(startY, mv.clientY);
+      const width = Math.abs(mv.clientX - startX);
+      const height = Math.abs(mv.clientY - startY);
+      el.marqueeBox.style.left = `${left}px`;
+      el.marqueeBox.style.top = `${top}px`;
+      el.marqueeBox.style.width = `${width}px`;
+      el.marqueeBox.style.height = `${height}px`;
+
+      const right = left + width;
+      const bottom = top + height;
+      const selSet = getSelected();
+      selSet.clear();
+      if (shiftKey || metaOrCtrl) {
+        for (const b of initialSet) selSet.add(b);
+      }
+
+      const cards = gridEl.querySelectorAll('.motion-card[data-bundle]');
+      for (const card of cards) {
+        const rect = card.getBoundingClientRect();
+        const hit = !(rect.right < left || rect.left > right || rect.bottom < top || rect.top > bottom);
+        const bundle = card.dataset.bundle;
+        if (hit && bundle) {
+          if (metaOrCtrl && initialSet.has(bundle)) {
+            selSet.delete(bundle);
+          } else {
+            selSet.add(bundle);
+          }
+        }
+        card.classList.toggle('selected', selSet.has(bundle));
+      }
+      syncToolbar();
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      el.marqueeBox.classList.add('hidden');
+      if (isDragging) {
+        render();
+        setTimeout(() => {
+          suppressCardClick = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+}
+
+attachMarqueeSelection(el.motionGrid, {
+  isBatchActive: () => state.batchMode,
+  enableBatch: () => { state.batchMode = true; },
+  getSelected: () => state.selectedBundles,
+  syncToolbar: syncUniversalMotionBatchToolbar,
+  render: renderMotionsPane,
+});
+
+attachMarqueeSelection(el.charMotionGrid, {
+  isBatchActive: () => state.charBatchMode,
+  enableBatch: () => { state.charBatchMode = true; },
+  getSelected: () => state.charSelectedBundles,
+  syncToolbar: syncCharMotionBatchToolbar,
+  render: renderCharMotionsPane,
 });
 
 el.btnDeleteBatch.addEventListener('click', () => {

@@ -138,35 +138,71 @@ ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const 
     std::string ext = LowerExt(src);
     if (ext == "vrma") {
         std::lock_guard<std::mutex> lk(mtx_);
-        std::string bundle = "usr_mot_" + GenerateShortId();
-        fs::path destDir = fs::path(motionsDir_) / StateStore::Utf8ToWide(bundle);
-        fs::create_directories(destDir);
         std::string stem = StateStore::WideToUtf8(src.stem().wstring());
         std::string safeName = SanitizeFilename(stem, "motion") + ".vrma";
+        std::string normKind = (motionKind == "idle") ? "idle" : "motion";
+        std::string normTarget = targetChar.empty() ? "cmmn" : targetChar;
+
+        auto toLowerAscii = [](std::string s) {
+            for (char& c : s) {
+                if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            }
+            return s;
+        };
+        std::string stemLow = toLowerAscii(stem);
+
+        json* existingPtr = nullptr;
+        for (auto& m : userMotions_) {
+            std::string eTarget = m.value("target_char", "");
+            if (eTarget.empty()) eTarget = "cmmn";
+            std::string eKind = m.value("kind", "");
+            if (eKind.empty()) eKind = "motion";
+            if (eTarget != normTarget || eKind != normKind) continue;
+            if (toLowerAscii(m.value("short_name", "")) == stemLow ||
+                toLowerAscii(m.value("label_zh", "")) == stemLow) {
+                existingPtr = &m;
+                break;
+            }
+        }
+
+        std::string bundle = existingPtr ? existingPtr->value("bundle", "") : "";
+        if (bundle.empty()) bundle = "usr_mot_" + GenerateShortId();
+
+        fs::path destDir = fs::path(motionsDir_) / StateStore::Utf8ToWide(bundle);
         std::error_code ec;
+        if (existingPtr) {
+            fs::remove_all(destDir, ec);
+        }
+        fs::create_directories(destDir, ec);
         fs::copy_file(src, destDir / StateStore::Utf8ToWide(safeName), fs::copy_options::overwrite_existing, ec);
         if (ec) {
             fs::remove_all(destDir, ec);
             res.errorMsg = "Failed to copy motion file";
             return res;
         }
-        std::string normKind = (motionKind == "idle") ? "idle" : "motion";
-        std::string normTarget = targetChar.empty() ? "cmmn" : targetChar;
-        json entry = {
-            {"bundle", bundle},
-            {"category", "user_motion"},
-            {"target_char", normTarget},
-            {"short_name", stem},
-            {"verb", "custom"},
-            {"mood", "friendly"},
-            {"label_zh", stem},
-            {"duration", 0},
-            {"kind", normKind},
-            {"format", "vrma"},
-            {"is_user_imported", true},
-            {"url_path", "user/motions/" + bundle + "/" + safeName}
-        };
-        userMotions_.insert(userMotions_.begin(), entry);
+        std::string urlPath = "user/motions/" + bundle + "/" + safeName;
+        if (existingPtr) {
+            (*existingPtr)["short_name"] = stem;
+            (*existingPtr)["label_zh"] = stem;
+            (*existingPtr)["format"] = "vrma";
+            (*existingPtr)["url_path"] = urlPath;
+        } else {
+            json entry = {
+                {"bundle", bundle},
+                {"category", "user_motion"},
+                {"target_char", normTarget},
+                {"short_name", stem},
+                {"verb", "custom"},
+                {"mood", "friendly"},
+                {"label_zh", stem},
+                {"duration", 0},
+                {"kind", normKind},
+                {"format", "vrma"},
+                {"is_user_imported", true},
+                {"url_path", urlPath}
+            };
+            userMotions_.insert(userMotions_.begin(), entry);
+        }
         SaveIndexUnlocked();
         res.ok = true;
         res.isMotion = true;

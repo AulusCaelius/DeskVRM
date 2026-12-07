@@ -644,6 +644,7 @@ html, body {
 }
 
 .motion-grid {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -694,6 +695,19 @@ html, body {
 
 .restore-link:hover {
   background: rgba(255, 123, 169, 0.16);
+}
+
+.marquee-box {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  border: 1px solid rgba(255, 132, 178, 0.88);
+  background: rgba(255, 123, 169, 0.20);
+  border-radius: 6px;
+}
+
+.marquee-box.hidden {
+  display: none;
 }
 
 ::-webkit-scrollbar {

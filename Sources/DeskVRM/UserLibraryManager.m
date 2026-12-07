@@ -446,19 +446,43 @@
         NSFileManager *fm = [NSFileManager defaultManager];
         BOOL accessed = [fileURL startAccessingSecurityScopedResource];
 
-        NSString *uuid = [[[NSUUID UUID] UUIDString] lowercaseString];
-        NSString *shortId = [uuid substringToIndex:8];
-        NSString *bundle = [NSString stringWithFormat:@"usr_mot_%@", shortId];
+        NSString *rawStem = [[fileURL lastPathComponent] stringByDeletingPathExtension] ?: @"Motion";
+        NSString *safeBase = [UserLibraryManager sanitizedFilename:rawStem fallback:@"motion"];
+        NSString *fileName = [NSString stringWithFormat:@"%@.%@", safeBase, ext];
+        NSString *normKind = [kind isEqualToString:@"idle"] ? @"idle" : @"motion";
+        NSString *normTarget = (targetChar.length > 0) ? targetChar : @"cmmn";
+
+        NSMutableDictionary *existingEntry = nil;
+        for (NSMutableDictionary *m in self.userMotions) {
+            NSString *eTarget = ([m[@"target_char"] isKindOfClass:[NSString class]] && [m[@"target_char"] length] > 0) ? m[@"target_char"] : @"cmmn";
+            NSString *eKind = ([m[@"kind"] isKindOfClass:[NSString class]] && [m[@"kind"] length] > 0) ? m[@"kind"] : @"motion";
+            if (![eTarget isEqualToString:normTarget] || ![eKind isEqualToString:normKind]) continue;
+            NSString *eShort = [m[@"short_name"] isKindOfClass:[NSString class]] ? m[@"short_name"] : @"";
+            NSString *eLabel = [m[@"label_zh"] isKindOfClass:[NSString class]] ? m[@"label_zh"] : @"";
+            if ([eShort caseInsensitiveCompare:rawStem] == NSOrderedSame ||
+                [eLabel caseInsensitiveCompare:rawStem] == NSOrderedSame) {
+                existingEntry = m;
+                break;
+            }
+        }
+
+        NSString *bundle = existingEntry[@"bundle"];
+        if (![bundle isKindOfClass:[NSString class]] || bundle.length == 0) {
+            NSString *uuid = [[[NSUUID UUID] UUIDString] lowercaseString];
+            NSString *shortId = [uuid substringToIndex:8];
+            bundle = [NSString stringWithFormat:@"usr_mot_%@", shortId];
+        }
+
         NSURL *destDir = [self.motionsDirURL URLByAppendingPathComponent:bundle isDirectory:YES];
+        if (existingEntry) {
+            [fm removeItemAtURL:destDir error:nil];
+        }
         [fm createDirectoryAtURL:destDir withIntermediateDirectories:YES attributes:nil error:&blockErr];
         if (blockErr) {
             if (accessed) [fileURL stopAccessingSecurityScopedResource];
             return;
         }
 
-        NSString *rawStem = [[fileURL lastPathComponent] stringByDeletingPathExtension] ?: @"Motion";
-        NSString *safeBase = [UserLibraryManager sanitizedFilename:rawStem fallback:@"motion"];
-        NSString *fileName = [NSString stringWithFormat:@"%@.%@", safeBase, ext];
         NSURL *destFile = [destDir URLByAppendingPathComponent:fileName];
         [fm copyItemAtURL:fileURL toURL:destFile error:&blockErr];
         if (accessed) [fileURL stopAccessingSecurityScopedResource];
@@ -468,26 +492,34 @@
             return;
         }
 
-        NSString *normKind = [kind isEqualToString:@"idle"] ? @"idle" : @"motion";
-        NSString *normTarget = (targetChar.length > 0) ? targetChar : @"cmmn";
-        NSMutableDictionary *entry = [@{
-            @"bundle": bundle,
-            @"category": @"user_motion",
-            @"target_char": normTarget,
-            @"short_name": rawStem,
-            @"verb": @"custom",
-            @"mood": @"friendly",
-            @"label_zh": rawStem,
-            @"duration": @0,
-            @"kind": normKind,
-            @"format": ext,
-            @"is_user_imported": @YES,
-            @"url_path": [NSString stringWithFormat:@"user/motions/%@/%@", bundle, fileName]
-        } mutableCopy];
+        NSString *urlPath = [NSString stringWithFormat:@"user/motions/%@/%@", bundle, fileName];
+        if (existingEntry) {
+            existingEntry[@"short_name"] = rawStem;
+            existingEntry[@"label_zh"] = rawStem;
+            existingEntry[@"format"] = ext;
+            existingEntry[@"url_path"] = urlPath;
+            [self saveIndexUnlocked];
+            result = [existingEntry copy];
+        } else {
+            NSMutableDictionary *entry = [@{
+                @"bundle": bundle,
+                @"category": @"user_motion",
+                @"target_char": normTarget,
+                @"short_name": rawStem,
+                @"verb": @"custom",
+                @"mood": @"friendly",
+                @"label_zh": rawStem,
+                @"duration": @0,
+                @"kind": normKind,
+                @"format": ext,
+                @"is_user_imported": @YES,
+                @"url_path": urlPath
+            } mutableCopy];
 
-        [self.userMotions insertObject:entry atIndex:0];
-        [self saveIndexUnlocked];
-        result = [entry copy];
+            [self.userMotions insertObject:entry atIndex:0];
+            [self saveIndexUnlocked];
+            result = [entry copy];
+        }
     });
 
     if (error && blockErr) *error = blockErr;
