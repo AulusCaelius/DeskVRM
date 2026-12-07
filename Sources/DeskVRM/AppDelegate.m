@@ -280,6 +280,10 @@
                                    targetChar:motionPayload[@"targetChar"]];
 }
 
+- (void)libraryDidRequestStopPreviewMotion {
+    [self.stageController stopPreviewMotion];
+}
+
 - (void)libraryDidUpdateLibraryAndMaybeSwitchToChar:(nullable NSString *)charCode outfit:(nullable NSString *)outfitId {
     if ([charCode isEqualToString:@"__RELOAD_ONLY__"]) {
         [self.stageController reloadCatalogAndSwitchToChar:nil outfit:nil];

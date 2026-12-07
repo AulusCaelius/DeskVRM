@@ -23,6 +23,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)switchCharacter:(NSString *)charCode outfit:(NSString *)outfitId;
 - (void)reloadCatalogAndSwitchToChar:(nullable NSString *)charCode outfit:(nullable NSString *)outfitId;
 - (void)previewMotionBundle:(NSString *)bundle kind:(NSString *)kind urlPath:(NSString *)urlPath mood:(NSString *)mood targetChar:(nullable NSString *)targetChar;
+- (void)stopPreviewMotion;
 - (void)triggerInteract;
 - (void)resetViewAndSize;
 

@@ -21,6 +21,7 @@ public:
     void SwitchCharacter(const std::string& charCode, const std::string& outfitId);
     void ReloadCatalogAndSwitch(const std::string& charCode, const std::string& outfitId);
     void PreviewMotion(const std::string& bundle, const std::string& kind, const std::string& urlPath, const std::string& mood, const std::string& targetChar = "cmmn");
+    void StopPreviewMotion();
     void TriggerInteract();
     void ResetViewAndSize();
 

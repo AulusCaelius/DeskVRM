@@ -176,6 +176,8 @@ void LibraryWindow::InitWebView() {
                                                                     body.value("urlPath", ""), body.value("mood", "friendly"),
                                                                     body.value("targetChar", "cmmn"));
                                                 }
+                                            } else if (type == "stopPreviewMotion") {
+                                                if (onStopPreviewMotion) onStopPreviewMotion();
                                             } else if (type == "renameChar") {
                                                 std::string cc = body.value("charCode", "");
                                                 if (UserLibraryManager::Instance().RenameCharacter(cc, body.value("name", ""))) {
@@ -256,6 +258,10 @@ LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         return 0;
     }
     case WM_CLOSE:
+        if (self->onStopPreviewMotion) self->onStopPreviewMotion();
+        if (self->webview_ && self->webReady_) {
+            self->webview_->ExecuteScript(L"window.__libraryClearPreviewState && window.__libraryClearPreviewState();", nullptr);
+        }
         if (UserLibraryManager::Instance().FirstAvailableCharacter().first.empty()) {
             PostQuitMessage(0);
             return 0;

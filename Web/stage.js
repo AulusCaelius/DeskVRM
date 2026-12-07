@@ -98,6 +98,7 @@ const state = {
   idlePoseTimer: 14,
   idleAutoTimer: 42,
   isSwitchingIdle: false,
+  isPreviewingIdle: false,
 
   // 轻弹跳反馈（点击瞬间 + 无动作时的兜底反馈）
   bounceTime: -1,
@@ -246,6 +247,7 @@ function clearActiveModel() {
   state.pokeClip = null;
   state.currentIdleClip = null;
   state.embeddedIdleClip = null;
+  state.isPreviewingIdle = false;
   state.charCode = '';
   state.outfitId = '';
 }
@@ -321,6 +323,7 @@ async function loadCharacterOutfit(charCode, outfitId) {
     state.currentIdleBundle = 'mot_photo_chr_cmmn_stand-idle-002_lp';
     state.recentIdleBundles = [state.currentIdleBundle];
     state.isSwitchingIdle = false;
+    state.isPreviewingIdle = false;
     state.idleToken += 1;
     state.motionToken += 1;
     state.idlePoseTimer = randRange(10, 18);
@@ -695,6 +698,7 @@ async function playOneShotMotion(picked, { autonomous = false } = {}) {
 
 function triggerPoke() {
   if (!state.adapter) return;
+  state.isPreviewingIdle = false;
   const pool = getEffectiveMotionPool({ autonomous: false });
   if (pool.length > 0) {
     const picked = pickRandomMotion({ autonomous: false });
@@ -739,7 +743,7 @@ function triggerAutonomousMicroAction() {
 }
 
 function updateIdleScheduler(dt) {
-  if (!state.adapter || !state.currentRoot || !state.mixer || state.pokeAction || state.pointerDown) return;
+  if (!state.adapter || !state.currentRoot || !state.mixer || state.pokeAction || state.pointerDown || state.isPreviewingIdle) return;
 
   const idlePool = getEffectiveIdlePool();
   if (idlePool.length > 1 && !state.isSwitchingIdle) {
@@ -940,6 +944,9 @@ window.__stagePreviewMotion = async (cfg) => {
   const { bundle, kind, urlPath, mood } = cfg;
   try {
     if (kind === 'idle') {
+      state.isPreviewingIdle = true;
+      state.idleToken += 1;
+      state.isSwitchingIdle = false;
       const rawClip = await fetchClipCached(bundle, urlPath, state.idleClipCache, 24);
       if (!rawClip) return;
       const isVrma = String(urlPath || '').toLowerCase().endsWith('.vrma');
@@ -961,10 +968,43 @@ window.__stagePreviewMotion = async (cfg) => {
       state.pokeClip = null;
       state.adapter?.clearMoodExpression();
     } else {
+      state.isPreviewingIdle = false;
       await playOneShotMotion({ bundle, url_path: urlPath, mood: mood || 'friendly', duration: 2.5 }, { autonomous: false });
     }
   } catch (err) {
     logNative('previewMotion failed: ' + (err?.message || String(err)));
+  }
+};
+
+window.__stageStopPreviewMotion = () => {
+  if (!state.isPreviewingIdle) return;
+  state.isPreviewingIdle = false;
+  if (!state.currentRoot || !state.mixer) return;
+
+  if (state.embeddedIdleClip) {
+    const nextIdleAction = state.mixer.clipAction(state.embeddedIdleClip);
+    nextIdleAction.enabled = true;
+    nextIdleAction.reset();
+    nextIdleAction.setLoop(THREE.LoopRepeat, Infinity);
+    nextIdleAction.setEffectiveWeight(1);
+    nextIdleAction.play();
+    const prev = state.pokeAction || state.idleAction;
+    if (prev && prev !== nextIdleAction) {
+      prev.crossFadeTo(nextIdleAction, 0.45, false);
+    }
+    state.idleAction = nextIdleAction;
+    state.currentIdleClip = state.embeddedIdleClip;
+    state.currentIdleBundle = '';
+  } else if (getEffectiveIdlePool().length > 0) {
+    rotateIdleLoop(0.45, false);
+  } else if (state.idleAction) {
+    const oldAction = state.idleAction;
+    const oldClip = state.currentIdleClip;
+    oldAction.fadeOut(0.4);
+    state.idleAction = null;
+    state.currentIdleClip = null;
+    state.currentIdleBundle = '';
+    releaseClipLater(oldClip, state.mixer, 500, oldAction);
   }
 };
 

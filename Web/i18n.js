@@ -48,6 +48,8 @@ const MESSAGES = {
     },
     renameAction: '重命名',
     removeAction: '移除',
+    previewMotion: '预览动作',
+    stopPreview: '结束预览',
     renamePrompt: '输入新的显示名称：',
     licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
     roleGroups: {
@@ -112,6 +114,8 @@ const MESSAGES = {
     },
     renameAction: '重新命名',
     removeAction: '移除',
+    previewMotion: '預覽動作',
+    stopPreview: '結束預覽',
     renamePrompt: '輸入新的顯示名稱：',
     licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
     roleGroups: {
@@ -176,6 +180,8 @@ const MESSAGES = {
     },
     renameAction: '名前変更',
     removeAction: '削除',
+    previewMotion: 'プレビュー',
+    stopPreview: 'プレビュー終了',
     renamePrompt: '新しい表示名を入力してください：',
     licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
     roleGroups: {
@@ -240,6 +246,8 @@ const MESSAGES = {
     },
     renameAction: 'Rename',
     removeAction: 'Remove',
+    previewMotion: 'Preview',
+    stopPreview: 'Stop Preview',
     renamePrompt: 'Enter a new display name:',
     licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
     roleGroups: {

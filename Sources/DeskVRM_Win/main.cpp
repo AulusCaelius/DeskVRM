@@ -80,6 +80,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (!stage.IsVisible()) stage.Show();
         stage.PreviewMotion(b, k, u, m, tc);
     };
+    library.onStopPreviewMotion = [&]() { stage.StopPreviewMotion(); };
     library.onLibraryMutated = [&](const std::string& nextChar, const std::string& nextOutfit) {
         if (nextChar == "__RELOAD_ONLY__") stage.ReloadCatalogAndSwitch("", "");
         else if (!nextChar.empty()) stage.ReloadCatalogAndSwitch(nextChar, nextOutfit);

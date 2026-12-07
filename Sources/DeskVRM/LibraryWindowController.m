@@ -299,6 +299,8 @@
         [NSApp terminate:nil];
         return YES;
     }
+    [self.delegate libraryDidRequestStopPreviewMotion];
+    [self.webView evaluateJavaScript:@"window.__libraryClearPreviewState && window.__libraryClearPreviewState();" completionHandler:nil];
     [self.window orderOut:nil];
     return NO;
 }
@@ -361,6 +363,8 @@
         [self openImportMotionPanelWithKind:kind targetChar:targetChar];
     } else if ([type isEqualToString:@"previewMotion"]) {
         [self.delegate libraryDidRequestPreviewMotion:body];
+    } else if ([type isEqualToString:@"stopPreviewMotion"]) {
+        [self.delegate libraryDidRequestStopPreviewMotion];
     } else if ([type isEqualToString:@"renameChar"]) {
         NSString *charCode = body[@"charCode"];
         NSString *name = body[@"name"];

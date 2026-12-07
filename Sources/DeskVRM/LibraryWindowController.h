@@ -8,6 +8,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)libraryDidRequestImportFiles:(NSArray<NSURL *> *)fileURLs motionKind:(NSString *)motionKind targetChar:(NSString *)targetChar;
 - (void)libraryDidRequestImportMotionFiles:(NSArray<NSURL *> *)fileURLs kind:(NSString *)kind targetChar:(NSString *)targetChar;
 - (void)libraryDidRequestPreviewMotion:(NSDictionary *)motionPayload;
+- (void)libraryDidRequestStopPreviewMotion;
 - (void)libraryDidUpdateLibraryAndMaybeSwitchToChar:(nullable NSString *)charCode outfit:(nullable NSString *)outfitId;
 @end
 

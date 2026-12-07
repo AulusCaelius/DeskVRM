@@ -235,6 +235,11 @@ void StageWindow::PreviewMotion(const std::string& bundle, const std::string& ki
     CallJS("window.__stagePreviewMotion", json({{"bundle", bundle}, {"kind", kind}, {"urlPath", urlPath}, {"mood", mood}, {"targetChar", targetChar.empty() ? "cmmn" : targetChar}}).dump());
 }
 
+void StageWindow::StopPreviewMotion() {
+    if (!webview_ || !webReady_) return;
+    webview_->ExecuteScript(L"window.__stageStopPreviewMotion && window.__stageStopPreviewMotion();", nullptr);
+}
+
 void StageWindow::TriggerInteract() {
     if (!webview_ || !webReady_) return;
     webview_->ExecuteScript(L"window.__stageInteract && window.__stageInteract();", nullptr);

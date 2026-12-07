@@ -25,9 +25,12 @@ const state = {
   batchMode: false,
   selectedBundles: new Set(),
   visibleMotionBundles: [],
+  previewingIdleBundle: '',
 };
 
 let suppressCardClick = false;
+const PLAY_ICON_SVG = '<svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 2.1v7.8c0 .5.55.82.98.55l6.2-3.9a.64.64 0 0 0 0-1.1l-6.2-3.9A.64.64 0 0 0 3 2.1z"/></svg>';
+const STOP_ICON_SVG = '<svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.6"/></svg>';
 
 const el = {
   wardrobeTitle: document.getElementById('wardrobeTitle'),
@@ -116,6 +119,52 @@ function syncDropContext() {
 
 function postToNative(payload) {
   postNativeMessage('libraryBridge', payload);
+}
+
+function stopIdlePreviewIfActive() {
+  if (!state.previewingIdleBundle) return;
+  state.previewingIdleBundle = '';
+  postToNative({ type: 'stopPreviewMotion' });
+}
+
+function renderActiveMotionPane() {
+  if (state.activeTab === 'motions') {
+    renderMotionsPane();
+  } else if (state.charSubTab === 'motions') {
+    renderCharMotionsPane();
+  }
+}
+
+function triggerCardPreview(m, kind, targetChar) {
+  if (kind === 'idle' && state.previewingIdleBundle === m.bundle) {
+    stopIdlePreviewIfActive();
+    renderActiveMotionPane();
+    return;
+  }
+  state.previewingIdleBundle = (kind === 'idle') ? m.bundle : '';
+  postToNative({
+    type: 'previewMotion',
+    bundle: m.bundle,
+    kind,
+    urlPath: m.url_path,
+    mood: m.mood || 'friendly',
+    targetChar,
+  });
+  renderActiveMotionPane();
+}
+
+function createCardPreviewButton(m, kind, targetChar) {
+  const isPlaying = (kind === 'idle' && state.previewingIdleBundle === m.bundle);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `card-preview-btn${isPlaying ? ' playing' : ''}`;
+  btn.innerHTML = isPlaying ? STOP_ICON_SVG : PLAY_ICON_SVG;
+  btn.title = isPlaying ? t.stopPreview : t.previewMotion;
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    triggerCardPreview(m, kind, targetChar);
+  };
+  return btn;
 }
 
 function updateHeaderSummary() {
@@ -287,6 +336,7 @@ function renderCharMotionsPane() {
   });
   state.visibleCharMotionBundles = filtered.map((m) => m.bundle);
   syncCharMotionBatchToolbar();
+  el.charMotionGrid.classList.toggle('batch-mode', state.charBatchMode);
 
   el.charMotionGrid.innerHTML = '';
   if (!filtered.length) {
@@ -341,6 +391,8 @@ function renderCharMotionsPane() {
       card.appendChild(delX);
     }
 
+    card.appendChild(createCardPreviewButton(m, state.charMotionKind, charCode));
+
     card.onclick = () => {
       if (suppressCardClick) return;
       if (state.charBatchMode) {
@@ -348,14 +400,7 @@ function renderCharMotionsPane() {
         else state.charSelectedBundles.add(m.bundle);
         renderCharMotionsPane();
       } else {
-        postToNative({
-          type: 'previewMotion',
-          bundle: m.bundle,
-          kind: state.charMotionKind,
-          urlPath: m.url_path,
-          mood: m.mood || 'friendly',
-          targetChar: charCode,
-        });
+        triggerCardPreview(m, state.charMotionKind, charCode);
       }
     };
 
@@ -543,6 +588,7 @@ function renderMotionsPane() {
   });
   state.visibleMotionBundles = filtered.map((m) => m.bundle);
   syncUniversalMotionBatchToolbar();
+  el.motionGrid.classList.toggle('batch-mode', state.batchMode);
 
   el.motionGrid.innerHTML = '';
   if (!filtered.length) {
@@ -605,6 +651,8 @@ function renderMotionsPane() {
       card.appendChild(delX);
     }
 
+    card.appendChild(createCardPreviewButton(m, state.motionKind, 'cmmn'));
+
     card.onclick = () => {
       if (suppressCardClick) return;
       if (state.batchMode) {
@@ -612,14 +660,7 @@ function renderMotionsPane() {
         else state.selectedBundles.add(m.bundle);
         renderMotionsPane();
       } else {
-        postToNative({
-          type: 'previewMotion',
-          bundle: m.bundle,
-          kind: state.motionKind,
-          urlPath: m.url_path,
-          mood: m.mood || 'friendly',
-          targetChar: 'cmmn',
-        });
+        triggerCardPreview(m, state.motionKind, 'cmmn');
       }
     };
 
@@ -636,6 +677,7 @@ function syncTabVisibility() {
 }
 
 function switchTab(tab) {
+  stopIdlePreviewIfActive();
   state.activeTab = tab === 'motions' ? 'motions' : 'models';
   el.tabModels.classList.toggle('active', state.activeTab === 'models');
   el.tabMotions.classList.toggle('active', state.activeTab === 'motions');
@@ -648,6 +690,7 @@ function switchTab(tab) {
 }
 
 function applySelection(charCode, outfitId) {
+  stopIdlePreviewIfActive();
   state.activeCharCode = charCode;
   state.activeOutfitId = outfitId;
   updateHeaderSummary();
@@ -682,12 +725,14 @@ el.tabModels.addEventListener('click', () => switchTab('models'));
 el.tabMotions.addEventListener('click', () => switchTab('motions'));
 
 el.tabKindMotion.addEventListener('click', () => {
+  stopIdlePreviewIfActive();
   state.motionKind = 'motion';
   state.selectedBundles.clear();
   syncDropContext();
   renderMotionsPane();
 });
 el.tabKindIdle.addEventListener('click', () => {
+  stopIdlePreviewIfActive();
   state.motionKind = 'idle';
   state.selectedBundles.clear();
   syncDropContext();
@@ -695,21 +740,25 @@ el.tabKindIdle.addEventListener('click', () => {
 });
 
 el.subTabOutfits?.addEventListener('click', () => {
+  stopIdlePreviewIfActive();
   state.charSubTab = 'outfits';
   syncCharSubTabVisibility();
 });
 el.subTabCharMotions?.addEventListener('click', () => {
+  stopIdlePreviewIfActive();
   state.charSubTab = 'motions';
   syncCharSubTabVisibility();
   renderCharMotionsPane();
 });
 el.charTabKindMotion?.addEventListener('click', () => {
+  stopIdlePreviewIfActive();
   state.charMotionKind = 'motion';
   state.charSelectedBundles.clear();
   syncDropContext();
   renderCharMotionsPane();
 });
 el.charTabKindIdle?.addEventListener('click', () => {
+  stopIdlePreviewIfActive();
   state.charMotionKind = 'idle';
   state.charSelectedBundles.clear();
   syncDropContext();
@@ -775,7 +824,7 @@ el.btnSelectAll?.addEventListener('click', () => {
 function attachMarqueeSelection(gridEl, { isBatchActive, enableBatch, getSelected, syncToolbar, render }) {
   if (!gridEl || !el.marqueeBox) return;
   gridEl.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || e.target.closest('.card-del-btn')) return;
+    if (e.button !== 0 || e.target.closest('.card-del-btn, .card-preview-btn')) return;
     const startX = e.clientX;
     const startY = e.clientY;
     const shiftKey = e.shiftKey;
@@ -926,6 +975,13 @@ window.__libraryReloadCatalog = async (sel) => {
       window.__librarySyncSelection(sel);
     }
   } catch (_) {}
+};
+
+window.__libraryClearPreviewState = () => {
+  if (!state.previewingIdleBundle) return;
+  state.previewingIdleBundle = '';
+  renderMotionsPane();
+  renderCharMotionsPane();
 };
 
 applyStaticLocale();

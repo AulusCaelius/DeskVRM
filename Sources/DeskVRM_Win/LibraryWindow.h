@@ -18,6 +18,7 @@ public:
     std::function<void(const std::vector<std::wstring>&, const std::string&, const std::string&)> onImportFiles;
     std::function<void(const std::vector<std::wstring>&, const std::string&, const std::string&)> onImportMotionFiles;
     std::function<void(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&)> onPreviewMotion;
+    std::function<void()> onStopPreviewMotion;
     std::function<void(const std::string&, const std::string&)> onLibraryMutated;
 
 private:

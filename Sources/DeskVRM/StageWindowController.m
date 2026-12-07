@@ -307,6 +307,11 @@ static const CGFloat kAspectRatio = 380.0 / 520.0;
     }];
 }
 
+- (void)stopPreviewMotion {
+    if (!self.isWebReady) return;
+    [self.webView evaluateJavaScript:@"window.__stageStopPreviewMotion && window.__stageStopPreviewMotion();" completionHandler:nil];
+}
+
 - (void)triggerInteract {
     if (!self.isWebReady) return;
     [self.webView evaluateJavaScript:@"window.__stageInteract && window.__stageInteract();" completionHandler:nil];
