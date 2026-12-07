@@ -547,6 +547,15 @@ if (el.btnImport) {
   });
 }
 
+const titlebarEl = document.querySelector('.titlebar');
+if (titlebarEl) {
+  titlebarEl.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && !e.target.closest('button, input, a, .seg-tabs')) {
+      postToNative({ type: 'beginWindowDrag' });
+    }
+  });
+}
+
 window.__librarySyncSelection = (sel) => {
   if (!sel) return;
   if (sel.charCode) {

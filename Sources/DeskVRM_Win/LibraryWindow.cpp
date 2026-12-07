@@ -151,6 +151,9 @@ void LibraryWindow::InitWebView() {
                                             if (type == "ready") {
                                                 webReady_ = true;
                                                 SyncSelection();
+                                            } else if (type == "beginWindowDrag") {
+                                                ReleaseCapture();
+                                                SendMessageW(hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
                                             } else if (type == "select") {
                                                 if (onSelectCharacter) {
                                                     onSelectCharacter(body.value("charCode", ""), body.value("outfitId", ""));

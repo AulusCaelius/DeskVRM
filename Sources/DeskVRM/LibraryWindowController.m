@@ -283,6 +283,11 @@
     if ([type isEqualToString:@"ready"]) {
         self.isWebReady = YES;
         [self syncSelectionToWeb];
+    } else if ([type isEqualToString:@"beginWindowDrag"]) {
+        NSEvent *ev = [NSApp currentEvent];
+        if (ev) {
+            [self.window performWindowDragWithEvent:ev];
+        }
     } else if ([type isEqualToString:@"select"]) {
         NSString *charCode = body[@"charCode"];
         NSString *outfitId = body[@"outfitId"];
