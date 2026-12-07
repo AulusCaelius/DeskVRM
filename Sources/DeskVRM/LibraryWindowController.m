@@ -136,12 +136,37 @@
 
     [effectView addSubview:self.webView];
     self.window.contentView = effectView;
+    [self layoutTrafficLights];
+}
+
+- (void)layoutTrafficLights {
+    NSButton *closeBtn = [self.window standardWindowButton:NSWindowCloseButton];
+    if (!closeBtn || !closeBtn.superview) return;
+    NSView *titlebarView = closeBtn.superview;
+    CGFloat titlebarH = NSHeight(titlebarView.bounds);
+    CGFloat targetCenterFromTop = 20.0;
+    NSWindowButton buttons[3] = { NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton };
+    for (int i = 0; i < 3; i++) {
+        NSButton *btn = [self.window standardWindowButton:buttons[i]];
+        if (!btn) continue;
+        NSRect f = btn.frame;
+        if (titlebarView.isFlipped) {
+            f.origin.y = round(targetCenterFromTop - NSHeight(f) * 0.5);
+        } else {
+            f.origin.y = round((titlebarH - targetCenterFromTop) - NSHeight(f) * 0.5);
+        }
+        [btn setFrameOrigin:f.origin];
+    }
 }
 
 - (void)showAndFocus {
     [self syncSelectionToWeb];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
+    [self layoutTrafficLights];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self layoutTrafficLights];
+    });
 }
 
 - (void)syncSelectionToWeb {
@@ -267,6 +292,26 @@
     }
     [self.window orderOut:nil];
     return NO;
+}
+
+- (void)windowDidResize:(NSNotification *)notification {
+    [self layoutTrafficLights];
+}
+
+- (void)windowDidEndLiveResize:(NSNotification *)notification {
+    [self layoutTrafficLights];
+}
+
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    [self layoutTrafficLights];
+}
+
+- (void)windowDidResignKey:(NSNotification *)notification {
+    [self layoutTrafficLights];
+}
+
+- (void)windowDidExitFullScreen:(NSNotification *)notification {
+    [self layoutTrafficLights];
 }
 
 #pragma mark - WKScriptMessageHandler
