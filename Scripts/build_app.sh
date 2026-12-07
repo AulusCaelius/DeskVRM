@@ -70,8 +70,6 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
   <string>AppIcon</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
-  <key>LSUIElement</key>
-  <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSPrincipalClass</key>
