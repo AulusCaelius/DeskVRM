@@ -1,0 +1,54 @@
+name: Build DeskVRM (macOS & Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS DeskVRM.app
+        run: bash Scripts/build_app.sh
+      - name: Package macOS zip
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent DeskVRM.app DeskVRM-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskVRM-macOS
+          path: dist/DeskVRM-macOS.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows portable DeskVRM-win64.zip
+        shell: pwsh
+        run: ./Scripts/build_win.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskVRM-win64
+          path: dist/DeskVRM-win64.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

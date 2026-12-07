@@ -1,0 +1,283 @@
+import { isWindows } from './bridge.js';
+
+const ROTATE_KEY = isWindows ? 'Alt' : 'Option';
+
+const MESSAGES = {
+  'zh-Hans': {
+    htmlLang: 'zh-CN',
+    appTitle: 'DeskVRM',
+    wardrobeTitle: '模型库',
+    wardrobeDocTitle: '模型库 · DeskVRM',
+    loading: '加载中…',
+    loadFailed: '加载失败',
+    catalogReadError: '无法读取衣柜索引',
+    searchPlaceholder: '搜索角色…',
+    wearingPrefix: '当前穿戴：',
+    outfitCountPill: (n) => `${n} 套`,
+    charMeta: (sub, n) => `${sub} · 共 ${n} 套可用服装`,
+    emptyOutfits: '暂无可用服装',
+    footerHint: `左键轻点互动 · 拖动移动 · 滚轮缩放 · ${ROTATE_KEY}+拖动旋转`,
+    importBtn: '＋ 导入模型',
+    importMotionBtn: '＋ 导入动作',
+    importHint: '支持拖入或选择 .vrm / .glb / .vrmpack / .vrma',
+    tabModels: '模型',
+    tabMotions: '动作',
+    kindMotion: (n) => `互动动作 (${n})`,
+    kindIdle: (n) => `待机循环 (${n})`,
+    motionSearchPlaceholder: '搜索动作名称 / 编号…',
+    batchSelect: '批量选择',
+    batchCancel: '取消',
+    batchDelete: (n) => `删除已选 (${n})`,
+    emptyMotions: '暂无动作',
+    emptyModels: '暂无模型，请点击右上角导入或拖入文件',
+    restoreHidden: (n) => `恢复已移除内置项 (${n})`,
+    userImportedTag: '导入',
+    moodLabels: {
+      all: '全部', happy: '开心', proud: '得意', shy: '害羞',
+      energetic: '元气', friendly: '友好', surprised: '惊讶',
+      thinking: '思考', playful_angry: '傲娇', troubled: '困扰',
+    },
+    renameAction: '重命名',
+    removeAction: '移除',
+    renamePrompt: '输入新的显示名称：',
+    licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
+    roleGroups: {
+      custom: '我的导入模型',
+      idol: '内置角色',
+      sub_character: '扩展角色',
+    },
+    outfitGroups: {
+      all: '全部',
+      schl: '校服',
+      casl: '私服',
+      trng: '训练服',
+      cstm_exclusive: '个人演出服',
+      cstm_unit: '小队演出服',
+      cstm_common: '通用演出服',
+      spcs: '特殊服',
+      othr: '其他',
+    },
+  },
+  'zh-Hant': {
+    htmlLang: 'zh-TW',
+    appTitle: 'DeskVRM',
+    wardrobeTitle: '模型庫',
+    wardrobeDocTitle: '模型庫 · DeskVRM',
+    loading: '載入中…',
+    loadFailed: '載入失敗',
+    catalogReadError: '無法讀取衣櫃索引',
+    searchPlaceholder: '搜尋角色…',
+    wearingPrefix: '目前穿戴：',
+    outfitCountPill: (n) => `${n} 套`,
+    charMeta: (sub, n) => `${sub} · 共 ${n} 套可用服裝`,
+    emptyOutfits: '暫無可用服裝',
+    footerHint: `左鍵輕點互動 · 拖曳移動 · 滾輪縮放 · ${ROTATE_KEY}+拖曳旋轉`,
+    importBtn: '＋ 匯入模型',
+    importMotionBtn: '＋ 匯入動作',
+    importHint: '支援拖入或選擇 .vrm / .glb / .vrmpack / .vrma',
+    tabModels: '模型',
+    tabMotions: '動作',
+    kindMotion: (n) => `互動動作 (${n})`,
+    kindIdle: (n) => `待機循環 (${n})`,
+    motionSearchPlaceholder: '搜尋動作名稱 / 編號…',
+    batchSelect: '批次選取',
+    batchCancel: '取消',
+    batchDelete: (n) => `刪除已選 (${n})`,
+    emptyMotions: '暫無動作',
+    emptyModels: '暫無模型，請點擊右上角匯入或拖入檔案',
+    restoreHidden: (n) => `復原已移除內建項目 (${n})`,
+    userImportedTag: '匯入',
+    moodLabels: {
+      all: '全部', happy: '開心', proud: '得意', shy: '害羞',
+      energetic: '元氣', friendly: '友好', surprised: '驚訝',
+      thinking: '思考', playful_angry: '傲嬌', troubled: '困擾',
+    },
+    renameAction: '重新命名',
+    removeAction: '移除',
+    renamePrompt: '輸入新的顯示名稱：',
+    licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
+    roleGroups: {
+      custom: '我的匯入模型',
+      idol: '內建角色',
+      sub_character: '擴充角色',
+    },
+    outfitGroups: {
+      all: '全部',
+      schl: '校服',
+      casl: '私服',
+      trng: '訓練服',
+      cstm_exclusive: '個人演出服',
+      cstm_unit: '小隊演出服',
+      cstm_common: '通用演出服',
+      spcs: '特殊服',
+      othr: '其他',
+    },
+  },
+  ja: {
+    htmlLang: 'ja',
+    appTitle: 'DeskVRM',
+    wardrobeTitle: 'ライブラリ',
+    wardrobeDocTitle: 'ライブラリ · DeskVRM',
+    loading: '読み込み中…',
+    loadFailed: '読み込みに失敗しました',
+    catalogReadError: 'ワードローブ索引を読み込めません',
+    searchPlaceholder: 'キャラクターを検索…',
+    wearingPrefix: '着用中：',
+    outfitCountPill: (n) => `${n}着`,
+    charMeta: (sub, n) => `${sub} · ${n}着の衣装`,
+    emptyOutfits: '利用可能な衣装がありません',
+    footerHint: `クリックでふれあい · ドラッグで移動 · スクロールで拡大縮小 · ${ROTATE_KEY}+ドラッグで回転`,
+    importBtn: '＋ モデル追加',
+    importMotionBtn: '＋ モーション追加',
+    importHint: '.vrm / .glb / .vrmpack / .vrma をドラッグ＆ドロップ可',
+    tabModels: 'モデル',
+    tabMotions: 'モーション',
+    kindMotion: (n) => `リアクション (${n})`,
+    kindIdle: (n) => `待機ループ (${n})`,
+    motionSearchPlaceholder: 'モーション名で検索…',
+    batchSelect: '複数選択',
+    batchCancel: 'キャンセル',
+    batchDelete: (n) => `選択削除 (${n})`,
+    emptyMotions: 'モーションがありません',
+    emptyModels: 'モデルがありません。右上のボタンまたはドラッグで追加してください',
+    restoreHidden: (n) => `削除した内蔵項目を復元 (${n})`,
+    userImportedTag: '追加',
+    moodLabels: {
+      all: 'すべて', happy: '喜び', proud: '得意', shy: '照れ',
+      energetic: '元気', friendly: '親しみ', surprised: '驚き',
+      thinking: '思考', playful_angry: 'ぷんすか', troubled: '困り',
+    },
+    renameAction: '名前変更',
+    removeAction: '削除',
+    renamePrompt: '新しい表示名を入力してください：',
+    licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
+    roleGroups: {
+      custom: 'インポート済みモデル',
+      idol: '内蔵モデル',
+      sub_character: '拡張モデル',
+    },
+    outfitGroups: {
+      all: 'すべて',
+      schl: '制服',
+      casl: '私服',
+      trng: 'トレーニングウェア',
+      cstm_exclusive: '専用ライブ衣装',
+      cstm_unit: 'ユニット衣装',
+      cstm_common: '共通ライブ衣装',
+      spcs: 'スペシャル衣装',
+      othr: 'その他',
+    },
+  },
+  en: {
+    htmlLang: 'en',
+    appTitle: 'DeskVRM',
+    wardrobeTitle: 'Library',
+    wardrobeDocTitle: 'Library — DeskVRM',
+    loading: 'Loading…',
+    loadFailed: 'Failed to load',
+    catalogReadError: 'Unable to load wardrobe catalog',
+    searchPlaceholder: 'Search characters…',
+    wearingPrefix: 'Wearing: ',
+    outfitCountPill: (n) => (n === 1 ? '1 outfit' : `${n} outfits`),
+    charMeta: (sub, n) => `${sub} · ${n === 1 ? '1 outfit' : `${n} outfits`}`,
+    emptyOutfits: 'No outfits available',
+    footerHint: `Click to interact · Drag to move · Scroll to resize · ${ROTATE_KEY}+Drag to rotate`,
+    importBtn: '＋ Import',
+    importMotionBtn: '＋ Import Motion',
+    importHint: 'Drop .vrm / .glb / .vrmpack / .vrma files to import',
+    tabModels: 'Models',
+    tabMotions: 'Motions',
+    kindMotion: (n) => `Reactions (${n})`,
+    kindIdle: (n) => `Idle Loops (${n})`,
+    motionSearchPlaceholder: 'Search motions…',
+    batchSelect: 'Select',
+    batchCancel: 'Cancel',
+    batchDelete: (n) => `Delete (${n})`,
+    emptyMotions: 'No motions available',
+    emptyModels: 'No models available. Drop a .vrm / .glb file or click + Import.',
+    restoreHidden: (n) => `Restore Hidden (${n})`,
+    userImportedTag: 'Imported',
+    moodLabels: {
+      all: 'All', happy: 'Happy', proud: 'Proud', shy: 'Shy',
+      energetic: 'Energetic', friendly: 'Friendly', surprised: 'Surprised',
+      thinking: 'Thinking', playful_angry: 'Playful', troubled: 'Troubled',
+    },
+    renameAction: 'Rename',
+    removeAction: 'Remove',
+    renamePrompt: 'Enter a new display name:',
+    licenseLabel: (authors, lic) => [authors, lic].filter(Boolean).join(' · '),
+    roleGroups: {
+      custom: 'My Imported Models',
+      idol: 'Built-in Models',
+      sub_character: 'Extra Models',
+    },
+    outfitGroups: {
+      all: 'All',
+      schl: 'Uniform',
+      casl: 'Casual',
+      trng: 'Training',
+      cstm_exclusive: 'Signature Stage',
+      cstm_unit: 'Unit Stage',
+      cstm_common: 'Stage',
+      spcs: 'Special',
+      othr: 'Other',
+    },
+  },
+};
+
+function normalizeLang(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.startsWith('zh-hant') || s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-mo')) {
+    return 'zh-Hant';
+  }
+  if (s.startsWith('zh')) return 'zh-Hans';
+  if (s.startsWith('ja')) return 'ja';
+  return 'en';
+}
+
+export const activeLang = normalizeLang(
+  window.__DESKVRM_LANG || window.__HOSHISTAGE_LANG || (navigator.languages && navigator.languages[0]) || navigator.language || 'en'
+);
+
+export const t = MESSAGES[activeLang] || MESSAGES.en;
+
+export function getCharacterNames(c) {
+  if (activeLang === 'ja') {
+    return {
+      primary: c.name_ja || c.name_zh || c.code,
+      secondary: c.name_en || c.name_zh || '',
+    };
+  }
+  if (activeLang === 'en') {
+    return {
+      primary: c.name_en || c.name_zh || c.code,
+      secondary: c.name_ja || '',
+    };
+  }
+  return {
+    primary: c.name_zh || c.name_ja || c.code,
+    secondary: c.name_ja || '',
+  };
+}
+
+export function getRoleGroupLabel(roleGroup, fallback) {
+  return t.roleGroups[roleGroup] || fallback || roleGroup;
+}
+
+export function getOutfitGroupLabel(uiGroup, fallback) {
+  return t.outfitGroups[uiGroup] || fallback || uiGroup;
+}
+
+export function getOutfitDisplayName(outfit) {
+  if (!outfit) return '';
+  if (outfit.names && typeof outfit.names === 'object') {
+    const hit = outfit.names[activeLang] || outfit.names['zh-Hans'] || outfit.names.ja || outfit.names.en;
+    if (hit) return hit;
+  }
+  const groupLabel = getOutfitGroupLabel(outfit.ui_group, outfit.group_label || outfit.category);
+  const numMatch = String(outfit.id || '').match(/(\d+)$/);
+  if (numMatch) {
+    return `${groupLabel} #${numMatch[1]}`;
+  }
+  return outfit.id || groupLabel;
+}

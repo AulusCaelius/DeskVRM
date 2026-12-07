@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library — DeskVRM</title>
+  <link rel="stylesheet" href="/library.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <span class="app-title" id="wardrobeTitle">Library</span>
+        <span class="subtitle" id="headerSummary">…</span>
+      </div>
+      <div class="titlebar-right">
+        <div class="seg-tabs" id="mainTabs">
+          <button type="button" class="seg-btn active" data-tab="models" id="tabModels">Models</button>
+          <button type="button" class="seg-btn" data-tab="motions" id="tabMotions">Motions</button>
+        </div>
+        <button id="btnImport" class="import-btn" type="button">+ Import</button>
+      </div>
+    </header>
+
+    <main class="body-split" id="modelsPane">
+      <aside class="char-pane">
+        <div class="search-wrap">
+          <input id="charSearch" type="search" placeholder="Search…" autocomplete="off" />
+        </div>
+        <div class="char-list" id="charList"></div>
+      </aside>
+
+      <section class="outfit-pane">
+        <div class="outfit-head">
+          <div class="outfit-head-info">
+            <h2 id="selectedCharName">-</h2>
+            <div class="char-sub" id="selectedCharMeta">-</div>
+            <div class="license-line" id="selectedCharLicense"></div>
+          </div>
+          <div class="char-actions" id="charActions"></div>
+        </div>
+        <div class="chip-bar" id="groupChips"></div>
+        <div class="outfit-grid" id="outfitGrid"></div>
+      </section>
+    </main>
+
+    <main class="motions-pane hidden" id="motionsPane">
+      <div class="motions-toolbar">
+        <div class="seg-tabs small" id="motionKindTabs">
+          <button type="button" class="seg-btn active" data-kind="motion" id="tabKindMotion">Motions</button>
+          <button type="button" class="seg-btn" data-kind="idle" id="tabKindIdle">Idle Loops</button>
+        </div>
+        <input id="motionSearch" class="motion-search" type="search" placeholder="Search motions…" autocomplete="off" />
+        <div class="batch-controls">
+          <button type="button" class="mini-btn" id="btnBatchMode">Select</button>
+          <button type="button" class="mini-btn danger hidden" id="btnDeleteBatch">Delete (0)</button>
+        </div>
+      </div>
+      <div class="chip-bar" id="moodChips"></div>
+      <div class="motion-grid" id="motionGrid"></div>
+    </main>
+
+    <footer class="footer-bar">
+      <span class="hint" id="footerHint"></span>
+      <button type="button" class="restore-link hidden" id="btnRestoreHidden"></button>
+    </footer>
+  </div>
+
+  <script type="module" src="/library.js"></script>
+</body>
+</html>

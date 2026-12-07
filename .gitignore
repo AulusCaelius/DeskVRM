@@ -1,0 +1,10 @@
+.DS_Store
+dist/
+build_win/
+DevTools/
+*.log
+*.zip
+*.vrm
+*.vrma
+*.vrmpack
+*.glb

@@ -1,0 +1,251 @@
+#include "LibraryWindow.h"
+#include "StateStore.h"
+#include "UserLibraryManager.h"
+#include "WebResourceRouter.h"
+#include <commdlg.h>
+#include <shellapi.h>
+#include <nlohmann/json.hpp>
+
+using json = nlohmann::json;
+using Microsoft::WRL::Callback;
+using Microsoft::WRL::ComPtr;
+
+bool LibraryWindow::Create(HINSTANCE hInst) {
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = hInst;
+    wc.lpszClassName = L"DeskVRMLibraryWindow";
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = CreateSolidBrush(RGB(24, 26, 34));
+    RegisterClassExW(&wc);
+
+    std::wstring title = StateStore::Instance().Loc("window.libraryTitle");
+    hwnd_ = CreateWindowExW(0, wc.lpszClassName, title.c_str(),
+                            WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 680, 560,
+                            nullptr, nullptr, hInst, this);
+    if (!hwnd_) return false;
+    DragAcceptFiles(hwnd_, TRUE);
+    InitWebView();
+    return true;
+}
+
+void LibraryWindow::ShowAndFocus() {
+    SyncSelection();
+    ShowWindow(hwnd_, SW_SHOW);
+    SetForegroundWindow(hwnd_);
+}
+
+void LibraryWindow::SyncSelection() {
+    if (!webview_ || !webReady_) return;
+    const auto& st = StateStore::Instance().Settings();
+    std::string js = "window.__librarySyncSelection && window.__librarySyncSelection(" +
+        json({{"charCode", st.charCode}, {"outfitId", st.outfitId}}).dump() + ");";
+    webview_->ExecuteScript(StateStore::Utf8ToWide(js).c_str(), nullptr);
+}
+
+void LibraryWindow::ReloadCatalog(const std::string& charCode, const std::string& outfitId) {
+    if (!webview_ || !webReady_) return;
+    const auto& st = StateStore::Instance().Settings();
+    std::string js = "window.__libraryReloadCatalog && window.__libraryReloadCatalog(" +
+        json({{"charCode", charCode.empty() ? st.charCode : charCode},
+              {"outfitId", outfitId.empty() ? st.outfitId : outfitId}}).dump() + ");";
+    webview_->ExecuteScript(StateStore::Utf8ToWide(js).c_str(), nullptr);
+}
+
+bool LibraryWindow::ConfirmAlert(const std::string& titleKey, const std::string& msgKey) {
+    auto& store = StateStore::Instance();
+    int res = MessageBoxW(hwnd_, store.Loc(msgKey).c_str(), store.Loc(titleKey).c_str(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+    return res == IDYES;
+}
+
+void LibraryWindow::SyncStageAfterMutation(const std::string& deletedChar, const std::string& deletedOutfit) {
+    auto& st = StateStore::Instance().MutableSettings();
+    bool needSwitch = false;
+    if (!deletedChar.empty() && st.charCode == deletedChar) {
+        if (deletedOutfit.empty() || st.outfitId == deletedOutfit) needSwitch = true;
+    }
+    if (!UserLibraryManager::Instance().ContainsCharacter(st.charCode, st.outfitId)) {
+        needSwitch = true;
+    }
+    std::string nextChar, nextOutfit;
+    if (needSwitch) {
+        auto first = UserLibraryManager::Instance().FirstAvailableCharacter();
+        nextChar = first.first;
+        nextOutfit = first.second;
+        st.charCode = nextChar;
+        st.outfitId = nextOutfit;
+        StateStore::Instance().Save();
+    }
+    ReloadCatalog(nextChar, nextOutfit);
+    if (onLibraryMutated) onLibraryMutated(needSwitch ? nextChar : "__RELOAD_ONLY__", nextOutfit);
+}
+
+void LibraryWindow::OpenFileDialog(bool isMotion, const std::string& motionKind) {
+    wchar_t buf[8192]{};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd_;
+    ofn.lpstrFile = buf;
+    ofn.nMaxFile = sizeof(buf) / sizeof(wchar_t);
+    ofn.lpstrFilter = isMotion
+        ? L"Motion Files (*.vrma;*.glb)\0*.vrma;*.glb\0All Files\0*.*\0"
+        : L"3D Avatar Files (*.vrm;*.glb;*.vrmpack)\0*.vrm;*.glb;*.vrmpack\0All Files\0*.*\0";
+    ofn.Flags = OFN_EXPLORER | OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    if (!GetOpenFileNameW(&ofn)) return;
+
+    std::vector<std::wstring> files;
+    std::wstring dir(buf);
+    wchar_t* p = buf + dir.size() + 1;
+    if (*p == L'\0') {
+        files.push_back(dir);
+    } else {
+        while (*p) {
+            std::wstring fn(p);
+            files.push_back(dir + L"\\" + fn);
+            p += fn.size() + 1;
+        }
+    }
+    if (files.empty()) return;
+    if (isMotion) {
+        if (onImportMotionFiles) onImportMotionFiles(files, motionKind);
+    } else {
+        if (onImportFiles) onImportFiles(files);
+    }
+}
+
+void LibraryWindow::InitWebView() {
+    std::wstring userData = StateStore::Instance().AppDataDir() + L"\\WebView2_Library";
+    CreateCoreWebView2EnvironmentWithOptions(
+        nullptr, userData.c_str(), nullptr,
+        Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+            [this](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
+                if (FAILED(res) || !env) return res;
+                env->CreateCoreWebView2Controller(
+                    hwnd_,
+                    Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                        [this](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
+                            if (FAILED(res2) || !ctrl) return res2;
+                            controller_ = ctrl;
+                            controller_->get_CoreWebView2(&webview_);
+                            RECT rc{};
+                            GetClientRect(hwnd_, &rc);
+                            controller_->put_Bounds(rc);
+
+                            std::wstring langScript = L"window.__DESKVRM_LANG = '" +
+                                StateStore::Utf8ToWide(StateStore::Instance().LanguageCode()) + L"';";
+                            webview_->AddScriptToExecuteOnDocumentCreated(langScript.c_str(), nullptr);
+                            WebResourceRouter::AttachToWebView(webview_.Get());
+
+                            EventRegistrationToken msgTok{};
+                            webview_->add_WebMessageReceived(
+                                Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                                    [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                                        LPWSTR raw = nullptr;
+                                        args->get_WebMessageAsJson(&raw);
+                                        std::string s = StateStore::WideToUtf8(raw ? raw : L"");
+                                        CoTaskMemFree(raw);
+                                        try {
+                                            json body = json::parse(s);
+                                            std::string type = body.value("type", "");
+                                            if (type == "ready") {
+                                                webReady_ = true;
+                                                SyncSelection();
+                                            } else if (type == "select") {
+                                                if (onSelectCharacter) {
+                                                    onSelectCharacter(body.value("charCode", ""), body.value("outfitId", ""));
+                                                }
+                                            } else if (type == "importDialog") {
+                                                OpenFileDialog(false, "motion");
+                                            } else if (type == "importMotionDialog") {
+                                                OpenFileDialog(true, body.value("kind", "motion"));
+                                            } else if (type == "previewMotion") {
+                                                if (onPreviewMotion) {
+                                                    onPreviewMotion(body.value("bundle", ""), body.value("kind", "motion"),
+                                                                    body.value("urlPath", ""), body.value("mood", "friendly"));
+                                                }
+                                            } else if (type == "renameChar") {
+                                                std::string cc = body.value("charCode", "");
+                                                if (UserLibraryManager::Instance().RenameCharacter(cc, body.value("name", ""))) {
+                                                    ReloadCatalog(cc, "");
+                                                }
+                                            } else if (type == "deleteChar") {
+                                                std::string cc = body.value("charCode", "");
+                                                if (ConfirmAlert("alert.deleteTitle", "alert.deleteMessage")) {
+                                                    if (UserLibraryManager::Instance().RemoveOrHideCharacter(cc)) {
+                                                        SyncStageAfterMutation(cc, "");
+                                                    }
+                                                }
+                                            } else if (type == "deleteOutfit") {
+                                                std::string cc = body.value("charCode", "");
+                                                std::string oid = body.value("outfitId", "");
+                                                if (ConfirmAlert("alert.deleteOutfitTitle", "alert.deleteOutfitMessage")) {
+                                                    if (UserLibraryManager::Instance().RemoveOrHideOutfit(oid, cc)) {
+                                                        SyncStageAfterMutation(cc, oid);
+                                                    }
+                                                }
+                                            } else if (type == "deleteMotions") {
+                                                std::vector<std::string> bundles;
+                                                for (const auto& b : body.value("bundles", json::array())) {
+                                                    if (b.is_string()) bundles.push_back(b.get<std::string>());
+                                                }
+                                                if (!bundles.empty() && ConfirmAlert("alert.deleteMotionTitle", "alert.deleteMotionMessage")) {
+                                                    if (UserLibraryManager::Instance().RemoveOrHideMotions(bundles, body.value("kind", "motion"))) {
+                                                        SyncStageAfterMutation("", "");
+                                                    }
+                                                }
+                                            } else if (type == "restoreHidden") {
+                                                if (ConfirmAlert("alert.restoreTitle", "alert.restoreMessage")) {
+                                                    if (UserLibraryManager::Instance().RestoreHiddenBuiltIns()) {
+                                                        SyncStageAfterMutation("", "");
+                                                    }
+                                                }
+                                            }
+                                        } catch (...) {}
+                                        return S_OK;
+                                    }).Get(),
+                                &msgTok);
+
+                            webview_->Navigate(L"https://app.deskvrm.local/library.html");
+                            return S_OK;
+                        }).Get());
+                return S_OK;
+            }).Get());
+}
+
+LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    LibraryWindow* self = reinterpret_cast<LibraryWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        self = reinterpret_cast<LibraryWindow*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return TRUE;
+    }
+    if (!self) return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    switch (msg) {
+    case WM_SIZE:
+        if (self->controller_) {
+            RECT rc{};
+            GetClientRect(hwnd, &rc);
+            self->controller_->put_Bounds(rc);
+        }
+        return 0;
+    case WM_DROPFILES: {
+        HDROP hDrop = reinterpret_cast<HDROP>(wParam);
+        UINT cnt = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
+        std::vector<std::wstring> files;
+        for (UINT i = 0; i < cnt; ++i) {
+            wchar_t path[MAX_PATH]{};
+            if (DragQueryFileW(hDrop, i, path, MAX_PATH)) files.emplace_back(path);
+        }
+        DragFinish(hDrop);
+        if (!files.empty() && self->onImportFiles) self->onImportFiles(files);
+        return 0;
+    }
+    case WM_CLOSE:
+        ShowWindow(hwnd, SW_HIDE);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
