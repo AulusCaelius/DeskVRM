@@ -4,8 +4,8 @@
 int main(int argc, const char * argv[]) {
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
-        // 菜单栏常驻模式，不占用 Dock 栏
-        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        // 常规应用模式，在 Dock 栏和 Cmd+Tab 中保持显示
+        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
 
         AppDelegate *delegate = [[AppDelegate alloc] init];
         app.delegate = delegate;
