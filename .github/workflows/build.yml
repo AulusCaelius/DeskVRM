@@ -2,9 +2,8 @@ name: Build DeskVRM (macOS & Windows)
 
 on:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  pull_request:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -17,14 +16,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build macOS DeskVRM.app
         run: bash Scripts/build_app.sh
-      - name: Package macOS zip
+      - name: Package macOS dmg
         run: |
-          cd dist
-          ditto -c -k --sequesterRsrc --keepParent DeskVRM.app DeskVRM-macOS.zip
+          DMG_STAGE="/tmp/deskvrm_dmg_stage"
+          rm -rf "$DMG_STAGE"
+          mkdir -p "$DMG_STAGE"
+          ditto dist/DeskVRM.app "$DMG_STAGE/DeskVRM.app"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create -volname "DeskVRM" -srcfolder "$DMG_STAGE" -ov -format UDZO dist/DeskVRM-macOS.dmg
+          rm -rf "$DMG_STAGE"
       - uses: actions/upload-artifact@v4
         with:
           name: DeskVRM-macOS
-          path: dist/DeskVRM-macOS.zip
+          path: dist/DeskVRM-macOS.dmg
 
   build-windows:
     runs-on: windows-latest
@@ -50,5 +54,6 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: DeskVRM ${{ github.ref_name }}
           files: release-assets/*
           generate_release_notes: true

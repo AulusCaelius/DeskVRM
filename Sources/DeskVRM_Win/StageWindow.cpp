@@ -96,10 +96,11 @@ void StageWindow::InitWebView() {
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(res) || !env) return res;
+                ComPtr<ICoreWebView2Environment> envPtr = env;
                 env->CreateCoreWebView2Controller(
                     hwnd_,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                        [this](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
+                        [this, envPtr](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
                             if (FAILED(res2) || !ctrl) return res2;
                             controller_ = ctrl;
                             controller_->get_CoreWebView2(&webview_);
@@ -117,7 +118,7 @@ void StageWindow::InitWebView() {
                                 StateStore::Utf8ToWide(StateStore::Instance().LanguageCode()) + L"';";
                             webview_->AddScriptToExecuteOnDocumentCreated(langScript.c_str(), nullptr);
 
-                            WebResourceRouter::AttachToWebView(webview_.Get());
+                            WebResourceRouter::AttachToWebView(webview_.Get(), envPtr.Get());
 
                             EventRegistrationToken msgTok{};
                             webview_->add_WebMessageReceived(

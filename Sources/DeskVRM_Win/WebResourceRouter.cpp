@@ -29,14 +29,15 @@ static HRESULT CreateMemoryStream(const void* data, size_t size, IStream** outSt
     return (*outStream != nullptr) ? S_OK : E_OUTOFMEMORY;
 }
 
-void WebResourceRouter::AttachToWebView(ICoreWebView2* webview) {
-    if (!webview) return;
+void WebResourceRouter::AttachToWebView(ICoreWebView2* webview, ICoreWebView2Environment* env) {
+    if (!webview || !env) return;
+    ComPtr<ICoreWebView2Environment> envPtr(env);
     webview->AddWebResourceRequestedFilter(L"https://app.deskvrm.local/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
 
     EventRegistrationToken token{};
     webview->add_WebResourceRequested(
         Callback<ICoreWebView2WebResourceRequestedEventHandler>(
-            [](ICoreWebView2* sender, ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT {
+            [envPtr](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT {
                 ComPtr<ICoreWebView2WebResourceRequest> req;
                 args->get_Request(&req);
                 LPWSTR rawUri = nullptr;
@@ -51,15 +52,12 @@ void WebResourceRouter::AttachToWebView(ICoreWebView2* webview) {
                 if (q != std::wstring::npos) rel = rel.substr(0, q);
                 if (rel.empty()) rel = L"stage.html";
 
-                ComPtr<ICoreWebView2Environment> env;
-                sender->get_Environment(&env);
-
                 auto sendResp = [&](int status, const wchar_t* reason, const std::wstring& mime, const void* buf, size_t sz) {
                     ComPtr<IStream> stream;
                     CreateMemoryStream(buf, sz, &stream);
                     std::wstring headers = L"Content-Type: " + mime + L"\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-cache";
                     ComPtr<ICoreWebView2WebResourceResponse> resp;
-                    env->CreateWebResourceResponse(stream.Get(), status, reason, headers.c_str(), &resp);
+                    envPtr->CreateWebResourceResponse(stream.Get(), status, reason, headers.c_str(), &resp);
                     args->put_Response(resp.Get());
                 };
 

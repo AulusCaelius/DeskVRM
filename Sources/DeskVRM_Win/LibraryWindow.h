@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <objbase.h>
 #include <WebView2.h>
 #include <wrl.h>
 #include <functional>

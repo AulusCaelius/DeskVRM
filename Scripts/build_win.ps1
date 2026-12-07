@@ -22,7 +22,9 @@ if (-not (Test-Path (Join-Path $WebView2Dir "build\native\include\WebView2.h")))
 # 2. Configure & Build with CMake (Visual Studio / Ninja)
 Write-Host "==> 2/4 编译 Windows 原生可执行文件 (Win32 + WebView2)..."
 cmake -S (Join-Path $ProjectDir "Sources\DeskVRM_Win") -B $CMakeBuildDir -A x64 "-DWEBVIEW2_DIR=$WebView2Dir"
+if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
 cmake --build $CMakeBuildDir --config Release
+if ($LASTEXITCODE -ne 0) { throw "CMake build failed with exit code $LASTEXITCODE" }
 
 # 3. Assemble portable folder
 Write-Host "==> 3/4 组装绿色便携版目录..."
