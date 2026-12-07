@@ -372,25 +372,6 @@ function renderCharMotionsPane() {
 
     card.appendChild(nameEl);
     card.appendChild(metaEl);
-
-    if (!state.charBatchMode) {
-      const delX = document.createElement('button');
-      delX.type = 'button';
-      delX.className = 'card-del-btn';
-      delX.textContent = '×';
-      delX.title = t.removeAction;
-      delX.onclick = (e) => {
-        e.stopPropagation();
-        postToNative({
-          type: 'deleteMotions',
-          bundles: [m.bundle],
-          kind: state.charMotionKind,
-          displayLabel: label,
-        });
-      };
-      card.appendChild(delX);
-    }
-
     card.appendChild(createCardPreviewButton(m, state.charMotionKind, charCode));
 
     card.onclick = () => {
@@ -632,25 +613,6 @@ function renderMotionsPane() {
 
     card.appendChild(nameEl);
     card.appendChild(metaEl);
-
-    if (!state.batchMode) {
-      const delX = document.createElement('button');
-      delX.type = 'button';
-      delX.className = 'card-del-btn';
-      delX.textContent = '×';
-      delX.title = t.removeAction;
-      delX.onclick = (e) => {
-        e.stopPropagation();
-        postToNative({
-          type: 'deleteMotions',
-          bundles: [m.bundle],
-          kind: state.motionKind,
-          displayLabel: label,
-        });
-      };
-      card.appendChild(delX);
-    }
-
     card.appendChild(createCardPreviewButton(m, state.motionKind, 'cmmn'));
 
     card.onclick = () => {

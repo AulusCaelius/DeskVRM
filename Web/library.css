@@ -680,8 +680,9 @@ html, body {
 
 .card-preview-btn {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
   width: 22px;
   height: 22px;
   border-radius: 6px;
@@ -695,13 +696,6 @@ html, body {
   opacity: 0;
   padding: 0;
   transition: opacity 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-}
-
-.motion-grid.batch-mode .card-preview-btn {
-  top: 50%;
-  bottom: auto;
-  right: 8px;
-  transform: translateY(-50%);
 }
 
 .motion-card:hover .card-preview-btn,
