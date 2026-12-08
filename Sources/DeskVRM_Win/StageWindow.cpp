@@ -257,7 +257,7 @@ void StageWindow::InitWebView() {
                                     }).Get(),
                                 &msgTok);
 
-                            webview_->Navigate(L"https://app.deskvrm.local/stage.html");
+                            webview_->Navigate(L"https://app.deskvrm.example/stage.html");
                             return S_OK;
                         }).Get());
                 if (FAILED(hrCtrl)) logErr("CreateController", hrCtrl);

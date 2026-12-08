@@ -1,5 +1,5 @@
 import { t, getCharacterNames, getRoleGroupLabel, getOutfitGroupLabel, getOutfitDisplayName } from './i18n.js';
-import { isWindows, postNativeMessage } from './bridge.js';
+import { isWindows, catalogUrl, assetUrl, postNativeMessage } from './bridge.js';
 
 if (isWindows && typeof document !== 'undefined') {
   document.body?.classList.add('platform-win');
@@ -240,7 +240,7 @@ function renderCharList() {
         if (c.thumbnail_url) {
           const img = document.createElement('img');
           img.className = 'char-thumb';
-          img.src = '/' + c.thumbnail_url;
+          img.src = assetUrl(c.thumbnail_url);
           img.alt = names.primary;
           left.appendChild(img);
         } else {
@@ -665,7 +665,7 @@ function applySelection(charCode, outfitId) {
 }
 
 async function loadCatalog() {
-  const resp = await fetch('/api/catalog.json', { cache: 'no-store' });
+  const resp = await fetch(catalogUrl(), { cache: 'no-store' });
   if (!resp.ok) throw new Error(t.catalogReadError);
   state.catalog = await resp.json();
   state.charMap.clear();

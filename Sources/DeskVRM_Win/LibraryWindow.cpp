@@ -275,7 +275,7 @@ void LibraryWindow::InitWebView() {
                                     }).Get(),
                                 &msgTok);
 
-                            webview_->Navigate(L"https://app.deskvrm.local/library.html");
+                            webview_->Navigate(L"https://app.deskvrm.example/library.html");
                             return S_OK;
                         }).Get());
                 if (FAILED(hrCtrl)) reportErr("CreateController", hrCtrl);

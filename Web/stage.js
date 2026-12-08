@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { createAvatarAdapter } from './avatar_adapter.js';
-import { postNativeMessage } from './bridge.js';
+import { catalogUrl, assetUrl, postNativeMessage } from './bridge.js';
 
 const REF_HIPS_Y = 0.8935255;
 
@@ -170,7 +170,7 @@ function scaleClipForCurrentCharacter(clip, isVrma = false) {
 // MARK: - Catalog
 
 async function fetchCatalog() {
-  const catResp = await fetch('/api/catalog.json', { cache: 'no-store' });
+  const catResp = await fetch(catalogUrl(), { cache: 'no-store' });
   if (!catResp.ok) throw new Error('Unable to load stage catalog');
   state.catalog = await catResp.json();
   state.charMap.clear();
@@ -190,7 +190,7 @@ async function fetchOptionalJson(urlPath) {
     return state.physicsDataCache.get(urlPath);
   }
   try {
-    const r = await fetch('/' + urlPath);
+    const r = await fetch(assetUrl(urlPath));
     if (!r.ok) return null;
     const data = await r.json();
     state.physicsDataCache.set(urlPath, data);
@@ -276,7 +276,7 @@ async function loadCharacterOutfit(charCode, outfitId) {
   const token = ++state.loadToken;
   try {
     const [resp, physicsData, customExpressions] = await Promise.all([
-      fetch('/' + outfit.url_path),
+      fetch(assetUrl(outfit.url_path)),
       fetchOptionalJson(outfit.physics_url),
       fetchOptionalJson(outfit.expressions_url || ch.expressions_url),
     ]);
@@ -426,6 +426,7 @@ function releaseClipLater(oldClip, mixerRef, delayMs = 450, actionToStop = null)
 
 function returnToIdle(fadeSec = 0.35) {
   state.adapter?.clearMoodExpression();
+  state.adapter?.resetExpressions?.();
   state.isAutonomousAction = false;
   const oldPokeAction = state.pokeAction;
   const oldClip = state.pokeClip;
@@ -486,7 +487,7 @@ async function fetchClipCached(bundle, urlPath, cacheMap, maxSize = 40) {
     let rawClip = cacheMap.get(bundle);
     if (rawClip) return rawClip;
   }
-  const resp = await fetch('/' + urlPath);
+  const resp = await fetch(assetUrl(urlPath));
   if (!resp.ok) throw new Error(`Motion load failed: ${urlPath}`);
   const buf = await resp.arrayBuffer();
 
@@ -498,7 +499,17 @@ async function fetchClipCached(bundle, urlPath, cacheMap, maxSize = 40) {
     vrmaLoader.register((parser) => new VRMAnimationLoaderPlugin(parser));
     const gltf = await new Promise((resolve, reject) => vrmaLoader.parse(buf, '', resolve, reject));
     const vrmAnim = gltf.userData?.vrmAnimations?.[0];
-    return vrmAnim ? createVRMAnimationClip(vrmAnim, state.adapter.vrm) : null;
+    const clip = vrmAnim ? createVRMAnimationClip(vrmAnim, state.adapter.vrm) : null;
+    if (clip && vrmAnim) {
+      const presetTracks = vrmAnim.expressionTracks?.preset;
+      const customTracks = vrmAnim.expressionTracks?.custom;
+      const hasVrmaExpressions = ((presetTracks?.size || 0) + (customTracks?.size || 0)) > 0;
+      const hasVrmaBlink = Boolean(
+        presetTracks?.has('blink') || presetTracks?.has('blinkLeft') || presetTracks?.has('blinkRight')
+      );
+      clip.userData = { ...(clip.userData || {}), hasVrmaExpressions, hasVrmaBlink };
+    }
+    return clip;
   }
 
   const gltf = await new Promise((resolve, reject) => gltfLoader.parse(buf, '', resolve, reject));
@@ -563,6 +574,7 @@ async function rotateIdleLoop(fadeSec = 1.0, fromFinishedAction = false) {
     nextIdleAction.reset();
     nextIdleAction.setLoop(THREE.LoopRepeat, Infinity);
     nextIdleAction.setEffectiveWeight(1);
+    state.adapter?.resetExpressions?.();
     nextIdleAction.play();
 
     const prevAction = oldPokeAction || oldIdleAction;
@@ -654,7 +666,10 @@ async function playOneShotMotion(picked, { autonomous = false } = {}) {
 
   const exprIntensity = autonomous ? 0.75 : 1.0;
   const estMs = Math.max(1600, Math.min(6000, (picked.duration || 2.5) * 900));
-  state.adapter?.setMoodExpression(picked.mood, exprIntensity, estMs);
+  const isVrmaPicked = String(picked.url_path || '').toLowerCase().endsWith('.vrma');
+  if (!isVrmaPicked) {
+    state.adapter?.setMoodExpression(picked.mood, exprIntensity, estMs);
+  }
 
   state.lastMotionVerb = picked.verb || null;
   state.recentMotionBundles.push(picked.bundle);
@@ -680,6 +695,10 @@ async function playOneShotMotion(picked, { autonomous = false } = {}) {
     const prevAction = state.pokeAction || state.idleAction;
     const oldPokeClip = state.pokeClip;
     const fadeSec = autonomous ? 0.45 : 0.25;
+    if (scaledClip.userData?.hasVrmaExpressions) {
+      state.adapter?.clearMoodExpression();
+      state.adapter?.resetExpressions?.();
+    }
     nextAction.play();
     if (prevAction && prevAction !== nextAction) {
       prevAction.crossFadeTo(nextAction, fadeSec, false);
@@ -689,8 +708,10 @@ async function playOneShotMotion(picked, { autonomous = false } = {}) {
     state.isAutonomousAction = autonomous;
     releaseClipLater(oldPokeClip, mixerRef, Math.max(450, fadeSec * 1000 + 200));
 
-    const exprMs = Math.max(1600, Math.min(6000, (scaledClip.duration || 2.5) * 900));
-    state.adapter?.setMoodExpression(picked.mood, exprIntensity, exprMs);
+    if (!scaledClip.userData?.hasVrmaExpressions) {
+      const exprMs = Math.max(1600, Math.min(6000, (scaledClip.duration || 2.5) * 900));
+      state.adapter?.setMoodExpression(picked.mood, exprIntensity, exprMs);
+    }
   } catch (err) {
     logNative(err?.message || String(err));
   }
@@ -967,6 +988,7 @@ window.__stagePreviewMotion = async (cfg) => {
       state.pokeAction = null;
       state.pokeClip = null;
       state.adapter?.clearMoodExpression();
+      state.adapter?.resetExpressions?.();
     } else {
       state.isPreviewingIdle = false;
       await playOneShotMotion({ bundle, url_path: urlPath, mood: mood || 'friendly', duration: 2.5 }, { autonomous: false });
@@ -1080,7 +1102,10 @@ function animate() {
 
   if (state.adapter) {
     const hasAnimation = Boolean(state.idleAction || state.pokeAction);
-    state.adapter.update(dt, nowMs, { hasAnimation });
+    const activeClip = state.pokeAction ? state.pokeClip : state.currentIdleClip;
+    const vrmaExpressionActive = Boolean(activeClip?.userData?.hasVrmaExpressions);
+    const vrmaBlinkActive = Boolean(activeClip?.userData?.hasVrmaBlink);
+    state.adapter.update(dt, nowMs, { hasAnimation, vrmaExpressionActive, vrmaBlinkActive });
   }
 
   renderer.render(scene, camera);

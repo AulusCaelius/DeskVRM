@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <objbase.h>
+#include <filesystem>
 #include "StateStore.h"
 #include "UserLibraryManager.h"
 #include "StageWindow.h"
@@ -10,6 +11,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     StateStore::Instance().Initialize();
+
+    std::filesystem::path webEntry = std::filesystem::path(StateStore::Instance().ExeDir()) / L"web" / L"library.html";
+    if (!std::filesystem::exists(webEntry)) {
+        StateStore::Instance().Log("Missing web/library.html next to DeskVRM.exe");
+        MessageBoxW(nullptr,
+            L"DeskVRM resources (web/library.html) were not found.\n\nPlease extract the entire DeskVRM-win64.zip archive to a folder before running DeskVRM.exe.",
+            L"DeskVRM", MB_OK | MB_ICONERROR);
+        CoUninitialize();
+        return 1;
+    }
+
     UserLibraryManager::Instance().Initialize(
         StateStore::Instance().AppDataDir(),
         StateStore::Instance().ExeDir());

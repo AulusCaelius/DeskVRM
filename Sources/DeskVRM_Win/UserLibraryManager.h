@@ -37,6 +37,8 @@ private:
     void SaveIndexUnlocked();
     void LoadHiddenUnlocked();
     void SaveHiddenUnlocked();
+    std::string BuildMergedCatalogJSONUnlocked();
+    void WriteMergedCatalogUnlocked();
 
     nlohmann::json builtInCatalog_;
     nlohmann::json entries_ = nlohmann::json::array();
@@ -48,5 +50,6 @@ private:
     std::wstring motionsDir_;
     std::wstring indexPath_;
     std::wstring hiddenPath_;
+    std::wstring mergedCatalogPath_;
     mutable std::mutex mtx_;
 };

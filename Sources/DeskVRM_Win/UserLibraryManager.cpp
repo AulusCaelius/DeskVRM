@@ -179,6 +179,7 @@ void UserLibraryManager::Initialize(const std::wstring& appDataDir, const std::w
     motionsDir_ = libraryRoot_ + L"\\motions";
     indexPath_ = libraryRoot_ + L"\\index.json";
     hiddenPath_ = libraryRoot_ + L"\\hidden.json";
+    mergedCatalogPath_ = libraryRoot_ + L"\\merged_catalog.json";
 
     fs::create_directories(avatarsDir_);
     fs::create_directories(motionsDir_);
@@ -201,6 +202,7 @@ void UserLibraryManager::Initialize(const std::wstring& appDataDir, const std::w
 
     LoadIndexUnlocked();
     LoadHiddenUnlocked();
+    WriteMergedCatalogUnlocked();
 }
 
 void UserLibraryManager::LoadIndexUnlocked() {
@@ -244,6 +246,7 @@ void UserLibraryManager::SaveIndexUnlocked() {
     json root = {{"schemaVersion", 1}, {"characters", entries_}, {"motions", userMotions_}};
     std::ofstream out(indexPath_, std::ios::trunc);
     if (out.is_open()) out << root.dump(2);
+    WriteMergedCatalogUnlocked();
 }
 
 void UserLibraryManager::LoadHiddenUnlocked() {
@@ -262,6 +265,7 @@ void UserLibraryManager::LoadHiddenUnlocked() {
 void UserLibraryManager::SaveHiddenUnlocked() {
     std::ofstream out(hiddenPath_, std::ios::trunc);
     if (out.is_open()) out << hidden_.dump(2);
+    WriteMergedCatalogUnlocked();
 }
 
 ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const std::string& motionKind, const std::string& targetChar) {
@@ -686,6 +690,19 @@ bool UserLibraryManager::SaveThumbnailDataURL(const std::string& dataURL, const 
 
 std::string UserLibraryManager::GetMergedCatalogJSON() {
     std::lock_guard<std::mutex> lk(mtx_);
+    return BuildMergedCatalogJSONUnlocked();
+}
+
+void UserLibraryManager::WriteMergedCatalogUnlocked() {
+    if (mergedCatalogPath_.empty()) return;
+    std::string payload = BuildMergedCatalogJSONUnlocked();
+    std::ofstream out(mergedCatalogPath_, std::ios::binary | std::ios::trunc);
+    if (out.is_open()) {
+        out.write(payload.data(), payload.size());
+    }
+}
+
+std::string UserLibraryManager::BuildMergedCatalogJSONUnlocked() {
     json merged = builtInCatalog_;
     std::unordered_set<std::string> hidChars, hidOutfits, hidMots, hidIdles;
     for (const auto& s : hidden_["characters"]) if (s.is_string()) hidChars.insert(s);

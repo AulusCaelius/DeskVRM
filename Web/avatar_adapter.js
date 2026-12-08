@@ -215,6 +215,32 @@ class BaseFacialDriver {
     this.activeExprTarget = null;
   }
 
+  stepBlinkOnly(dt) {
+    let blinkWeight = 0;
+    if (this.blinkPhase > 0) {
+      this.blinkPhase += dt;
+      const total = 0.16;
+      if (this.blinkPhase >= total) {
+        this.blinkPhase = 0;
+        if (this.pendingDoubleBlink) {
+          this.pendingDoubleBlink = false;
+          this.blinkTimer = 0.13;
+        } else {
+          this.blinkTimer = randRange(2.8, 6.2);
+          this.pendingDoubleBlink = Math.random() < 0.22;
+        }
+      } else {
+        blinkWeight = Math.sin((this.blinkPhase / total) * Math.PI);
+      }
+    } else {
+      this.blinkTimer -= dt;
+      if (this.blinkTimer <= 0) {
+        this.blinkPhase = 0.001;
+      }
+    }
+    return blinkWeight;
+  }
+
   stepWeights(dt, nowMs) {
     if (this.activeExprTarget && nowMs > this.exprHoldUntil) {
       this.activeExprTarget = null;
@@ -230,27 +256,7 @@ class BaseFacialDriver {
 
     let blinkWeight = 0;
     if (!this.activeExprTarget) {
-      if (this.blinkPhase > 0) {
-        this.blinkPhase += dt;
-        const total = 0.16;
-        if (this.blinkPhase >= total) {
-          this.blinkPhase = 0;
-          if (this.pendingDoubleBlink) {
-            this.pendingDoubleBlink = false;
-            this.blinkTimer = 0.13;
-          } else {
-            this.blinkTimer = randRange(2.8, 6.2);
-            this.pendingDoubleBlink = Math.random() < 0.22;
-          }
-        } else {
-          blinkWeight = Math.sin((this.blinkPhase / total) * Math.PI);
-        }
-      } else {
-        this.blinkTimer -= dt;
-        if (this.blinkTimer <= 0) {
-          this.blinkPhase = 0.001;
-        }
-      }
+      blinkWeight = this.stepBlinkOnly(dt);
     } else {
       this.blinkPhase = 0;
       this.pendingDoubleBlink = false;
@@ -371,6 +377,11 @@ export class CustomNprAdapter {
 
   clearMoodExpression() {
     this.facial.clearMood();
+  }
+
+  resetExpressions() {
+    this.vrm?.expressionManager?.resetValues?.();
+    this.activeExprKeys.clear();
   }
 
   setLookAtTarget() {}
@@ -715,6 +726,7 @@ export class VrmAdapter {
 
     this.facial = new BaseFacialDriver(VRM_MOOD_EXPRESSIONS, VRM_IDLE_MICRO, 'blink');
     this.activeExprKeys = new Set();
+    this.wasVrmaExpressionActive = false;
     this.proceduralIdle = this.vrm?.humanoid ? new ProceduralIdleDriver(this.vrm) : null;
     this.hadAnimationLastFrame = false;
     this.hasSnappedInitialPose = false;
@@ -788,6 +800,11 @@ export class VrmAdapter {
     this.facial.clearMood();
   }
 
+  resetExpressions() {
+    this.vrm?.expressionManager?.resetValues?.();
+    this.activeExprKeys.clear();
+  }
+
   setLookAtTarget(nx, ny, active) {
     if (!active) {
       this.targetLookYaw = 0;
@@ -798,21 +815,36 @@ export class VrmAdapter {
     }
   }
 
-  update(dt, nowMs, { hasAnimation = false } = {}) {
-    // 1. 表情与自然双眨眼
+  update(dt, nowMs, { hasAnimation = false, vrmaExpressionActive = false, vrmaBlinkActive = false } = {}) {
+    // 1. 表情与自然双眨眼（若当前 VRMA 自带表情轨，则优先由 AnimationMixer 驱动）
     const em = this.vrm?.expressionManager;
     if (em) {
-      const weights = this.facial.stepWeights(dt, nowMs);
-      for (const key of this.activeExprKeys) {
-        if (!weights.has(key)) {
-          em.setValue(key, 0);
+      if (vrmaExpressionActive) {
+        if (!this.wasVrmaExpressionActive) {
+          this.activeExprKeys.clear();
+          this.facial.clearMood();
+        }
+        if (!vrmaBlinkActive) {
+          em.setValue('blink', this.facial.stepBlinkOnly(dt));
+        }
+      } else {
+        if (this.wasVrmaExpressionActive) {
+          em.resetValues?.();
+          this.activeExprKeys.clear();
+        }
+        const weights = this.facial.stepWeights(dt, nowMs);
+        for (const key of this.activeExprKeys) {
+          if (!weights.has(key)) {
+            em.setValue(key, 0);
+          }
+        }
+        this.activeExprKeys.clear();
+        for (const [key, val] of weights.entries()) {
+          em.setValue(key, clamp(val, 0, 1));
+          this.activeExprKeys.add(key);
         }
       }
-      this.activeExprKeys.clear();
-      for (const [key, val] of weights.entries()) {
-        em.setValue(key, clamp(val, 0, 1));
-        this.activeExprKeys.add(key);
-      }
+      this.wasVrmaExpressionActive = vrmaExpressionActive;
     }
 
     // 2. 注入窗口拖动风力到 SpringBone
@@ -972,6 +1004,11 @@ export class GenericGlbAdapter {
 
   clearMoodExpression() {
     this.facial.clearMood();
+  }
+
+  resetExpressions() {
+    this.vrm?.expressionManager?.resetValues?.();
+    this.activeExprKeys.clear();
   }
 
   update(dt, nowMs, { hasAnimation = false } = {}) {
