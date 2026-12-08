@@ -24,6 +24,31 @@ static std::wstring MimeTypeForPath(const fs::path& p) {
     return L"application/octet-stream";
 }
 
+static std::wstring UrlDecodeUtf8(const std::wstring& in) {
+    std::string utf8 = StateStore::WideToUtf8(in);
+    std::string out;
+    out.reserve(utf8.size());
+    auto hexVal = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (size_t i = 0; i < utf8.size(); ++i) {
+        if (utf8[i] == '%' && i + 2 < utf8.size()) {
+            int h1 = hexVal(utf8[i + 1]);
+            int h2 = hexVal(utf8[i + 2]);
+            if (h1 >= 0 && h2 >= 0) {
+                out.push_back(static_cast<char>((h1 << 4) | h2));
+                i += 2;
+                continue;
+            }
+        }
+        out.push_back(utf8[i]);
+    }
+    return StateStore::Utf8ToWide(out);
+}
+
 static HRESULT CreateMemoryStream(const void* data, size_t size, IStream** outStream) {
     *outStream = SHCreateMemStream(reinterpret_cast<const BYTE*>(data), (UINT)size);
     return (*outStream != nullptr) ? S_OK : E_OUTOFMEMORY;
@@ -50,6 +75,7 @@ void WebResourceRouter::AttachToWebView(ICoreWebView2* webview, ICoreWebView2Env
                 std::wstring rel = uri.substr(prefix.size());
                 size_t q = rel.find(L'?');
                 if (q != std::wstring::npos) rel = rel.substr(0, q);
+                rel = UrlDecodeUtf8(rel);
                 if (rel.empty()) rel = L"stage.html";
 
                 auto sendResp = [&](int status, const wchar_t* reason, const std::wstring& mime, const void* buf, size_t sz) {
@@ -97,6 +123,7 @@ void WebResourceRouter::AttachToWebView(ICoreWebView2* webview, ICoreWebView2Env
 
                 std::ifstream in(target, std::ios::binary | std::ios::ate);
                 if (!in.is_open()) {
+                    StateStore::Instance().Log("404: " + StateStore::WideToUtf8(target.wstring()));
                     const char* msg = "Not Found";
                     sendResp(404, L"Not Found", L"text/plain", msg, strlen(msg));
                     return S_OK;

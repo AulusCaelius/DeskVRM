@@ -2,6 +2,9 @@
 #include <shlobj.h>
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include <mutex>
+#include <ctime>
+#include <cstdio>
 #include <unordered_map>
 
 using json = nlohmann::json;
@@ -43,6 +46,10 @@ void StateStore::Initialize() {
     }
     CreateDirectoryW(appDataDir_.c_str(), nullptr);
     settingsPath_ = appDataDir_ + L"\\settings.json";
+    logPath_ = appDataDir_ + L"\\deskvrm_win.log";
+    {
+        std::ofstream truncLog(logPath_, std::ios::trunc);
+    }
 
     LANGID lid = GetUserDefaultUILanguage();
     WORD primary = PRIMARYLANGID(lid);
@@ -188,4 +195,18 @@ std::wstring StateStore::Loc(const std::string& key) const {
     auto itKey = itLang->second.find(key);
     if (itKey != itLang->second.end()) return itKey->second;
     return Utf8ToWide(key);
+}
+
+void StateStore::Log(const std::string& msg) {
+    if (logPath_.empty()) return;
+    static std::mutex sLogMtx;
+    std::lock_guard<std::mutex> lk(sLogMtx);
+    std::ofstream out(logPath_, std::ios::app);
+    if (!out.is_open()) return;
+    std::time_t now = std::time(nullptr);
+    std::tm tmBuf{};
+    localtime_s(&tmBuf, &now);
+    char ts[32]{};
+    snprintf(ts, sizeof(ts), "%02d:%02d:%02d", tmBuf.tm_hour, tmBuf.tm_min, tmBuf.tm_sec);
+    out << "[" << ts << "] " << msg << "\n";
 }

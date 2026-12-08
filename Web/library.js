@@ -1,5 +1,9 @@
 import { t, getCharacterNames, getRoleGroupLabel, getOutfitGroupLabel, getOutfitDisplayName } from './i18n.js';
-import { postNativeMessage } from './bridge.js';
+import { isWindows, postNativeMessage } from './bridge.js';
+
+if (isWindows && typeof document !== 'undefined') {
+  document.body?.classList.add('platform-win');
+}
 
 const ROLE_ORDER = ['custom', 'idol', 'sub_character'];
 

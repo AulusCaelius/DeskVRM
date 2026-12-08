@@ -5,6 +5,10 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <nlohmann/json.hpp>
+#include <filesystem>
+#include <cstdio>
+
+namespace fs = std::filesystem;
 
 using json = nlohmann::json;
 using Microsoft::WRL::Callback;
@@ -22,7 +26,7 @@ bool LibraryWindow::Create(HINSTANCE hInst) {
 
     std::wstring title = StateStore::Instance().Loc("window.libraryTitle");
     hwnd_ = CreateWindowExW(0, wc.lpszClassName, title.c_str(),
-                            WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 680, 560,
+                            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 680, 560,
                             nullptr, nullptr, hInst, this);
     if (!hwnd_) return false;
     DragAcceptFiles(hwnd_, TRUE);
@@ -34,6 +38,12 @@ void LibraryWindow::ShowAndFocus() {
     SyncSelection();
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
+    if (controller_) {
+        controller_->put_IsVisible(TRUE);
+        RECT rc{};
+        GetClientRect(hwnd_, &rc);
+        controller_->put_Bounds(rc);
+    }
 }
 
 void LibraryWindow::SyncSelection() {
@@ -116,27 +126,72 @@ void LibraryWindow::OpenFileDialog(bool isMotion, const std::string& motionKind,
 
 void LibraryWindow::InitWebView() {
     std::wstring userData = StateStore::Instance().AppDataDir() + L"\\WebView2_Library";
-    CreateCoreWebView2EnvironmentWithOptions(
+    std::error_code ec;
+    fs::create_directories(userData, ec);
+
+    auto reportErr = [this](const char* stage, HRESULT hr) {
+        char buf[160]{};
+        snprintf(buf, sizeof(buf), "LibraryWindow WebView2 failed at %s (HRESULT=0x%08lX)", stage, static_cast<unsigned long>(hr));
+        StateStore::Instance().Log(buf);
+        std::wstring msg = StateStore::Utf8ToWide(buf) + L"\n\nPlease ensure Microsoft Edge WebView2 Runtime is installed.";
+        MessageBoxW(hwnd_, msg.c_str(), L"DeskVRM", MB_OK | MB_ICONERROR);
+    };
+
+    HRESULT hrEnv = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-            [this](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
-                if (FAILED(res) || !env) return res;
+            [this, reportErr](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
+                if (FAILED(res) || !env) {
+                    reportErr("EnvironmentCompleted", res);
+                    return res;
+                }
                 ComPtr<ICoreWebView2Environment> envPtr = env;
-                env->CreateCoreWebView2Controller(
+                HRESULT hrCtrl = env->CreateCoreWebView2Controller(
                     hwnd_,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                        [this, envPtr](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
-                            if (FAILED(res2) || !ctrl) return res2;
+                        [this, envPtr, reportErr](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
+                            if (FAILED(res2) || !ctrl) {
+                                reportErr("ControllerCompleted", res2);
+                                return res2;
+                            }
                             controller_ = ctrl;
                             controller_->get_CoreWebView2(&webview_);
+
+                            ComPtr<ICoreWebView2Controller2> ctrl2;
+                            if (SUCCEEDED(controller_.As(&ctrl2))) {
+                                ctrl2->put_DefaultBackgroundColor({255, 24, 26, 34});
+                            }
+
                             RECT rc{};
                             GetClientRect(hwnd_, &rc);
                             controller_->put_Bounds(rc);
+                            controller_->put_IsVisible(IsWindowVisible(hwnd_) ? TRUE : FALSE);
 
                             std::wstring langScript = L"window.__DESKVRM_LANG = '" +
                                 StateStore::Utf8ToWide(StateStore::Instance().LanguageCode()) + L"';";
                             webview_->AddScriptToExecuteOnDocumentCreated(langScript.c_str(), nullptr);
                             WebResourceRouter::AttachToWebView(webview_.Get(), envPtr.Get());
+
+                            EventRegistrationToken navTok{};
+                            webview_->add_NavigationCompleted(
+                                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                                    [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* navArgs) -> HRESULT {
+                                        BOOL ok = FALSE;
+                                        COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                                        navArgs->get_IsSuccess(&ok);
+                                        navArgs->get_WebErrorStatus(&status);
+                                        char buf[128]{};
+                                        snprintf(buf, sizeof(buf), "Library NavigationCompleted ok=%d status=%d", ok ? 1 : 0, (int)status);
+                                        StateStore::Instance().Log(buf);
+                                        if (controller_ && IsWindowVisible(hwnd_)) {
+                                            controller_->put_IsVisible(TRUE);
+                                            RECT rc{};
+                                            GetClientRect(hwnd_, &rc);
+                                            controller_->put_Bounds(rc);
+                                        }
+                                        return S_OK;
+                                    }).Get(),
+                                &navTok);
 
                             EventRegistrationToken msgTok{};
                             webview_->add_WebMessageReceived(
@@ -223,8 +278,10 @@ void LibraryWindow::InitWebView() {
                             webview_->Navigate(L"https://app.deskvrm.local/library.html");
                             return S_OK;
                         }).Get());
+                if (FAILED(hrCtrl)) reportErr("CreateController", hrCtrl);
                 return S_OK;
             }).Get());
+    if (FAILED(hrEnv)) reportErr("CreateEnvironment", hrEnv);
 }
 
 LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -233,11 +290,14 @@ LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
         self = reinterpret_cast<LibraryWindow*>(cs->lpCreateParams);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
-        return TRUE;
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
     if (!self) return DefWindowProcW(hwnd, msg, wParam, lParam);
 
     switch (msg) {
+    case WM_ERASEBKGND:
+        if (self->controller_) return 1;
+        break;
     case WM_SIZE:
         if (self->controller_) {
             RECT rc{};
@@ -266,6 +326,7 @@ LRESULT CALLBACK LibraryWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             PostQuitMessage(0);
             return 0;
         }
+        if (self->controller_) self->controller_->put_IsVisible(FALSE);
         ShowWindow(hwnd, SW_HIDE);
         return 0;
     }

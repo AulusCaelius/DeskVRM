@@ -5,7 +5,9 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <regex>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace fs = std::filesystem;
@@ -64,6 +66,112 @@ static json ParseGlbHeaderJSON(const fs::path& p) {
     }
 }
 
+static std::string NormalizeMotionVerbFromClipName(const std::string& clipName) {
+    if (clipName.empty()) return "";
+    std::string s = clipName;
+    if (s.rfind("cmmn_live-", 0) == 0) {
+        s.erase(0, 10);
+    } else if (s.rfind("cmmn-", 0) == 0) {
+        s.erase(0, 5);
+    }
+    const std::string addSuffix = "-add_in";
+    if (s.size() >= addSuffix.size() && s.compare(s.size() - addSuffix.size(), addSuffix.size(), addSuffix) == 0) {
+        s.replace(s.size() - addSuffix.size(), addSuffix.size(), "_in");
+    }
+    static const std::regex reNum("-\\d+_(in|lp)$");
+    static const std::regex reVar("-[a-d]$");
+    s = std::regex_replace(s, reNum, "");
+    s = std::regex_replace(s, reVar, "");
+    return s;
+}
+
+static std::string MoodForMotionVerb(const std::string& verb) {
+    static const std::unordered_map<std::string, std::string> verbMap = {
+        {"angry", "playful_angry"}, {"kuyashigaru", "playful_angry"}, {"niramu", "playful_angry"},
+        {"odoroku", "surprised"},
+        {"komaru", "troubled"}, {"akireru", "troubled"},
+        {"tereru", "shy"}, {"mojimoji", "shy"},
+        {"glad", "happy"}, {"warau", "happy"}, {"koufun", "happy"}, {"anshin", "happy"},
+        {"kiss", "happy"}, {"kobiru", "happy"}, {"uttori", "happy"}, {"fansa", "happy"},
+        {"doya", "proud"}, {"piece", "proud"}, {"janken", "proud"}, {"stand-react", "proud"},
+        {"yaruki", "energetic"}, {"henji", "energetic"}, {"step", "energetic"}, {"ketsui", "energetic"},
+        {"think", "thinking"}, {"ask", "thinking"}, {"look", "thinking"}, {"no", "thinking"},
+        {"yubisasi", "thinking"}, {"search", "thinking"},
+        {"talk", "friendly"}, {"yes", "friendly"}, {"tsubuyaku", "friendly"}, {"ojigi", "friendly"},
+        {"bye", "friendly"}, {"hisohiso", "friendly"}, {"oneoff", "friendly"}, {"stand", "friendly"},
+        {"check", "friendly"}, {"kohon", "friendly"}, {"hand", "friendly"}, {"inoru", "friendly"},
+        {"stand-idle", "friendly"}, {"idle-low", "friendly"}, {"vo-idle", "friendly"},
+        {"da-idle", "friendly"}, {"vi-idle-ac", "energetic"}, {"vi-idle-bd", "friendly"},
+        {"sing", "happy"},
+    };
+    auto it = verbMap.find(verb);
+    return (it != verbMap.end()) ? it->second : "";
+}
+
+struct InferredMotionMeta {
+    std::string verb;
+    std::string mood;
+    double duration = 0.0;
+};
+
+static InferredMotionMeta InferMotionMetadata(const fs::path& filePath, const std::string& stem) {
+    InferredMotionMeta res;
+    json gltf = ParseGlbHeaderJSON(filePath);
+    std::string clipName;
+    if (gltf.is_object()) {
+        auto anims = gltf.value("animations", json::array());
+        if (!anims.empty() && anims[0].is_object()) {
+            clipName = anims[0].value("name", "");
+            auto samplers = anims[0].value("samplers", json::array());
+            auto accessors = gltf.value("accessors", json::array());
+            for (const auto& s : samplers) {
+                if (!s.is_object() || !s.contains("input") || !s["input"].is_number_integer()) continue;
+                size_t idx = s["input"].get<size_t>();
+                if (idx < accessors.size() && accessors[idx].is_object()) {
+                    auto mx = accessors[idx].value("max", json::array());
+                    if (!mx.empty() && mx[0].is_number()) {
+                        double val = mx[0].get<double>();
+                        if (val > res.duration) res.duration = val;
+                    }
+                }
+            }
+        }
+    }
+
+    res.verb = NormalizeMotionVerbFromClipName(clipName);
+    res.mood = MoodForMotionVerb(res.verb);
+
+    if (res.mood.empty() && !stem.empty()) {
+        auto has = [&](const char* sub) { return stem.find(sub) != std::string::npos; };
+        if (has("傲娇") || has("生气")) res.mood = "playful_angry";
+        else if (has("惊讶") || has("喷嚏")) res.mood = "surprised";
+        else if (has("困扰") || has("无奈")) res.mood = "troubled";
+        else if (has("害羞") || has("扭捏")) res.mood = "shy";
+        else if (has("开心") || has("甜美") || has("粉丝福利")) res.mood = "happy";
+        else if (has("得意") || has("摆拍")) res.mood = "proud";
+        else if (has("元气") || has("干劲")) res.mood = "energetic";
+        else if (has("思考") || has("好奇") || has("张望")) res.mood = "thinking";
+    }
+
+    if (res.mood.empty() && gltf.is_object()) {
+        if (gltf.contains("extensions") && gltf["extensions"].contains("VRMC_vrm_animation")) {
+            auto vrma = gltf["extensions"]["VRMC_vrm_animation"];
+            if (vrma.contains("expressions") && vrma["expressions"].contains("preset") && vrma["expressions"]["preset"].is_object()) {
+                const auto& p = vrma["expressions"]["preset"];
+                if (p.contains("angry")) res.mood = "playful_angry";
+                else if (p.contains("surprised")) res.mood = "surprised";
+                else if (p.contains("sad")) res.mood = "troubled";
+                else if (p.contains("happy")) res.mood = "happy";
+            }
+        }
+    }
+
+    if (res.mood.empty()) res.mood = "friendly";
+    if (res.verb.empty()) res.verb = "custom";
+    res.duration = std::round(res.duration * 100.0) / 100.0;
+    return res;
+}
+
 void UserLibraryManager::Initialize(const std::wstring& appDataDir, const std::wstring& exeDir) {
     std::lock_guard<std::mutex> lk(mtx_);
     libraryRoot_ = appDataDir + L"\\Library";
@@ -104,7 +212,31 @@ void UserLibraryManager::LoadIndexUnlocked() {
         json j;
         in >> j;
         if (j.contains("characters") && j["characters"].is_array()) entries_ = j["characters"];
-        if (j.contains("motions") && j["motions"].is_array()) userMotions_ = j["motions"];
+        if (j.contains("motions") && j["motions"].is_array()) {
+            userMotions_ = j["motions"];
+            bool needsSave = false;
+            const std::string prefix = "user/motions/";
+            for (auto& m : userMotions_) {
+                if (!m.is_object()) continue;
+                std::string verb = m.value("verb", "");
+                std::string mood = m.value("mood", "");
+                double dur = m.value("duration", 0.0);
+                if ((verb == "custom" || verb.empty()) && (mood == "friendly" || mood.empty()) && dur <= 0.0) {
+                    std::string urlPath = m.value("url_path", "");
+                    if (urlPath.rfind(prefix, 0) == 0) {
+                        fs::path fPath = fs::path(motionsDir_) / StateStore::Utf8ToWide(urlPath.substr(prefix.size()));
+                        if (fs::exists(fPath)) {
+                            InferredMotionMeta meta = InferMotionMetadata(fPath, m.value("short_name", m.value("label_zh", "")));
+                            m["verb"] = meta.verb;
+                            m["mood"] = meta.mood;
+                            m["duration"] = meta.duration;
+                            needsSave = true;
+                        }
+                    }
+                }
+            }
+            if (needsSave) SaveIndexUnlocked();
+        }
     } catch (...) {}
 }
 
@@ -174,16 +306,21 @@ ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const 
             fs::remove_all(destDir, ec);
         }
         fs::create_directories(destDir, ec);
-        fs::copy_file(src, destDir / StateStore::Utf8ToWide(safeName), fs::copy_options::overwrite_existing, ec);
+        fs::path destFile = destDir / StateStore::Utf8ToWide(safeName);
+        fs::copy_file(src, destFile, fs::copy_options::overwrite_existing, ec);
         if (ec) {
             fs::remove_all(destDir, ec);
             res.errorMsg = "Failed to copy motion file";
             return res;
         }
+        InferredMotionMeta meta = InferMotionMetadata(destFile, stem);
         std::string urlPath = "user/motions/" + bundle + "/" + safeName;
         if (existingPtr) {
             (*existingPtr)["short_name"] = stem;
             (*existingPtr)["label_zh"] = stem;
+            (*existingPtr)["verb"] = meta.verb;
+            (*existingPtr)["mood"] = meta.mood;
+            (*existingPtr)["duration"] = meta.duration;
             (*existingPtr)["format"] = "vrma";
             (*existingPtr)["url_path"] = urlPath;
         } else {
@@ -192,10 +329,10 @@ ImportResult UserLibraryManager::ImportFile(const std::wstring& filePath, const 
                 {"category", "user_motion"},
                 {"target_char", normTarget},
                 {"short_name", stem},
-                {"verb", "custom"},
-                {"mood", "friendly"},
+                {"verb", meta.verb},
+                {"mood", meta.mood},
                 {"label_zh", stem},
-                {"duration", 0},
+                {"duration", meta.duration},
                 {"kind", normKind},
                 {"format", "vrma"},
                 {"is_user_imported", true},

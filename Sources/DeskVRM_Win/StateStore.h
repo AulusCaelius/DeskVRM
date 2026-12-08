@@ -27,6 +27,7 @@ public:
     std::wstring AppDataDir() const { return appDataDir_; }
     std::string LanguageCode() const { return langCode_; }
     std::wstring Loc(const std::string& key) const;
+    void Log(const std::string& msg);
 
     static std::string WideToUtf8(const std::wstring& w);
     static std::wstring Utf8ToWide(const std::string& s);
@@ -38,6 +39,7 @@ private:
     std::wstring exeDir_;
     std::wstring appDataDir_;
     std::wstring settingsPath_;
+    std::wstring logPath_;
     std::string langCode_ = "en";
     AppSettings settings_;
 };

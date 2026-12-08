@@ -6,6 +6,10 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <cstdio>
+
+namespace fs = std::filesystem;
 
 using json = nlohmann::json;
 using Microsoft::WRL::Callback;
@@ -41,10 +45,11 @@ bool StageWindow::Create(HINSTANCE hInst) {
     }
 
     DWORD exStyle = WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT | (s.alwaysOnTop ? WS_EX_TOPMOST : 0);
-    hwnd_ = CreateWindowExW(exStyle, wc.lpszClassName, L"DeskVRM", WS_POPUP,
+    hwnd_ = CreateWindowExW(exStyle, wc.lpszClassName, L"DeskVRM", WS_POPUP | WS_CLIPCHILDREN,
                             x, y, w, h, nullptr, nullptr, hInst, this);
     if (!hwnd_) return false;
 
+    SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
     MARGINS m{-1, -1, -1, -1};
     DwmExtendFrameIntoClientArea(hwnd_, &m);
     DragAcceptFiles(hwnd_, TRUE);
@@ -69,8 +74,19 @@ void StageWindow::RemoveTrayIcon() {
     if (nid_.hWnd) Shell_NotifyIconW(NIM_DELETE, &nid_);
 }
 
-void StageWindow::Show() { ShowWindow(hwnd_, SW_SHOWNOACTIVATE); }
-void StageWindow::Hide() { ShowWindow(hwnd_, SW_HIDE); }
+void StageWindow::Show() {
+    ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+    if (controller_) {
+        controller_->put_IsVisible(TRUE);
+        RECT rc{};
+        GetClientRect(hwnd_, &rc);
+        controller_->put_Bounds(rc);
+    }
+}
+void StageWindow::Hide() {
+    if (controller_) controller_->put_IsVisible(FALSE);
+    ShowWindow(hwnd_, SW_HIDE);
+}
 bool StageWindow::IsVisible() const { return IsWindowVisible(hwnd_) != FALSE; }
 void StageWindow::ToggleVisibility() { IsVisible() ? Hide() : Show(); }
 
@@ -91,17 +107,32 @@ void StageWindow::UpdateMouseIgnoreState() {
 
 void StageWindow::InitWebView() {
     std::wstring userData = StateStore::Instance().AppDataDir() + L"\\WebView2_Stage";
-    CreateCoreWebView2EnvironmentWithOptions(
+    std::error_code ec;
+    fs::create_directories(userData, ec);
+
+    auto logErr = [](const char* stage, HRESULT hr) {
+        char buf[160]{};
+        snprintf(buf, sizeof(buf), "StageWindow WebView2 failed at %s (HRESULT=0x%08lX)", stage, static_cast<unsigned long>(hr));
+        StateStore::Instance().Log(buf);
+    };
+
+    HRESULT hrEnv = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-            [this](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
-                if (FAILED(res) || !env) return res;
+            [this, logErr](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
+                if (FAILED(res) || !env) {
+                    logErr("EnvironmentCompleted", res);
+                    return res;
+                }
                 ComPtr<ICoreWebView2Environment> envPtr = env;
-                env->CreateCoreWebView2Controller(
+                HRESULT hrCtrl = env->CreateCoreWebView2Controller(
                     hwnd_,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                        [this, envPtr](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
-                            if (FAILED(res2) || !ctrl) return res2;
+                        [this, envPtr, logErr](HRESULT res2, ICoreWebView2Controller* ctrl) -> HRESULT {
+                            if (FAILED(res2) || !ctrl) {
+                                logErr("ControllerCompleted", res2);
+                                return res2;
+                            }
                             controller_ = ctrl;
                             controller_->get_CoreWebView2(&webview_);
 
@@ -113,12 +144,34 @@ void StageWindow::InitWebView() {
                             RECT rc{};
                             GetClientRect(hwnd_, &rc);
                             controller_->put_Bounds(rc);
+                            controller_->put_IsVisible(IsWindowVisible(hwnd_) ? TRUE : FALSE);
 
                             std::wstring langScript = L"window.__DESKVRM_LANG = '" +
                                 StateStore::Utf8ToWide(StateStore::Instance().LanguageCode()) + L"';";
                             webview_->AddScriptToExecuteOnDocumentCreated(langScript.c_str(), nullptr);
 
                             WebResourceRouter::AttachToWebView(webview_.Get(), envPtr.Get());
+
+                            EventRegistrationToken navTok{};
+                            webview_->add_NavigationCompleted(
+                                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                                    [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* navArgs) -> HRESULT {
+                                        BOOL ok = FALSE;
+                                        COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                                        navArgs->get_IsSuccess(&ok);
+                                        navArgs->get_WebErrorStatus(&status);
+                                        char buf[128]{};
+                                        snprintf(buf, sizeof(buf), "Stage NavigationCompleted ok=%d status=%d", ok ? 1 : 0, (int)status);
+                                        StateStore::Instance().Log(buf);
+                                        if (controller_ && IsWindowVisible(hwnd_)) {
+                                            controller_->put_IsVisible(TRUE);
+                                            RECT rc{};
+                                            GetClientRect(hwnd_, &rc);
+                                            controller_->put_Bounds(rc);
+                                        }
+                                        return S_OK;
+                                    }).Get(),
+                                &navTok);
 
                             EventRegistrationToken msgTok{};
                             webview_->add_WebMessageReceived(
@@ -207,8 +260,10 @@ void StageWindow::InitWebView() {
                             webview_->Navigate(L"https://app.deskvrm.local/stage.html");
                             return S_OK;
                         }).Get());
+                if (FAILED(hrCtrl)) logErr("CreateController", hrCtrl);
                 return S_OK;
             }).Get());
+    if (FAILED(hrEnv)) logErr("CreateEnvironment", hrEnv);
 }
 
 void StageWindow::CallJS(const std::string& fn, const std::string& jsonPayload) {
@@ -345,11 +400,14 @@ LRESULT CALLBACK StageWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
         self = reinterpret_cast<StageWindow*>(cs->lpCreateParams);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
-        return TRUE;
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
     if (!self) return DefWindowProcW(hwnd, msg, wParam, lParam);
 
     switch (msg) {
+    case WM_ERASEBKGND:
+        if (self->controller_) return 1;
+        break;
     case WM_SIZE:
         if (self->controller_) {
             RECT rc{};

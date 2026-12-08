@@ -38,6 +38,14 @@ html, body {
   background: var(--bg-panel);
 }
 
+body.platform-win .shell {
+  background: #181a22;
+}
+
+body.platform-win .titlebar {
+  padding-left: 14px;
+}
+
 .titlebar {
   height: 40px;
   padding: 0 14px 0 80px; /* 避开 macOS 左上角红黄绿窗口按钮 */
